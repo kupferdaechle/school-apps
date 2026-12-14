@@ -52,8 +52,21 @@ body{margin:0;font-family:Inter,'DejaVu Sans',sans-serif;color:#0b1d2e}
 .leg{margin:4mm 12mm 0;font-size:3.2mm;color:#24506f}
 """
 
-def build(base_url, plans):
-    """Liefert (print_html, seiten_info)."""
+def font_css(font_dir):
+    """Druckschriften als eingebettete @font-face-Regeln, damit das PDF auf jedem
+    Rechner gleich aussieht (sonst nimmt Chrome, was installiert ist)."""
+    import base64
+    from pathlib import Path
+    d = Path(font_dir)
+    b64 = lambda f: base64.b64encode((d / f).read_bytes()).decode()
+    return ("@font-face{font-family:Inter;font-weight:100 900;"
+            f"src:url(data:font/woff2;base64,{b64('inter-latin.woff2')}) format('woff2')}}"
+            "@font-face{font-family:'DejaVu Sans Mono';font-weight:700;"
+            f"src:url(data:font/ttf;base64,{b64('DejaVuSansMono-Bold.ttf')}) format('truetype')}}")
+
+
+def build(base_url, plans, fonts=""):
+    """Liefert (print_html, seiten_info). fonts: Ergebnis von font_css() oder leer."""
     pages = []
     info = []  # (Art, [Kartennummern]) je Druckseite
 
@@ -109,5 +122,5 @@ def build(base_url, plans):
 <table class="eb"><thead><tr><th>Person</th>{head}</tr></thead><tbody>{rows}</tbody></table>
 <p class="leg"><b>Kürzel:</b> Zi = eigenes Zimmer · Me = Messe · Kü = Küche · Fu = Funkraum · Bü = Büro Leitung · Kr = Krankenstation · We = Wetterbüro · Te = Technik · Ge = Generatorraum · La = Labor · BV = Büro Vahl · Ar = Bohrkern-Archiv · LR = Lagerraum · PL = Probenlager · KK = Kühlkammer · HF = hinterer Flur · Dr = draußen · F = Flur</p></section>''')
     info.append(('Ermittlungsbogen (Nordlicht)', []))
-    html = f'<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>{CSS}</style></head><body>{"".join(pages)}</body></html>'
+    html = f'<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>{fonts}{CSS}</style></head><body>{"".join(pages)}</body></html>'
     return html, info

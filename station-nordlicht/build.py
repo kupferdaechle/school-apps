@@ -117,7 +117,7 @@ def main() -> None:
     plans = build_plans.build()
     for key, name in PLAN_FILES.items():
         write(DIST / TEACHER / name, plans[key])
-    print_html, pages = build_print.build(base_url, plans)
+    print_html, pages = build_print.build(base_url, plans, build_print.font_css(FONTS / "druck"))
     pdf = ensure_pdf(print_html, base_url, args.pdf_neu)
     shutil.copy2(pdf, DIST / TEACHER / PDF_NAME)
     write(DIST / TEACHER / "index.html", build_teacher.build(

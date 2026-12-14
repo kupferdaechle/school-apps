@@ -34,6 +34,7 @@ def html_to_pdf(html_path: Path, pdf_path: Path) -> None:
         browser = _launch(p)
         page = browser.new_page()
         page.goto(Path(html_path).resolve().as_uri())
+        page.evaluate("document.fonts.ready.then(() => true)")
         page.wait_for_timeout(500)
         page.pdf(path=str(pdf_path), prefer_css_page_size=True, print_background=True)
         browser.close()
