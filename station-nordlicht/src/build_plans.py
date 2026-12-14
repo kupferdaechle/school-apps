@@ -75,10 +75,10 @@ b += f'<rect x="887" y="232" width="28" height="7" fill="#ff7a3d" stroke="{INK}"
 b += '<text x="902" y="224" text-anchor="middle" font-size="9" fill="#b3471b">Notknopf</text>'
 b += '<rect x="890" y="253" width="22" height="5" fill="#b3471b"/><text x="901" y="276" text-anchor="middle" font-size="9.5" fill="#b3471b">Außenriegel</text>'
 # Labortrakt unten
-b += room(650, 290, 110, 120, 'Lagerraum', 'Vorräte')
+b += room(650, 290, 140, 120, 'Bohrkern-', 'Archiv', fill='#e3eef5')
 b += door(690, 290)
-b += room(760, 290, 120, 120, 'Bohrkern-', 'Archiv', fill='#e3eef5')
-b += door(800, 290)
+b += room(790, 290, 150, 120, 'Lagerraum', 'Vorräte')
+b += door(888, 290)
 # hinterer Flur
 b += f'<rect x="940" y="110" width="36" height="180" fill="#ffffff" stroke="{INK}" stroke-width="2.5"/>'
 b += f'<line x1="940" y1="252" x2="940" y2="288" stroke="#ffffff" stroke-width="5"/>'
@@ -91,7 +91,7 @@ b += '<text x="657" y="303" font-size="9.5" fill="#b3471b">← Labortrakt-Tür (
 b += '<g transform="translate(600 286)"><rect x="-8" y="-6" width="16" height="12" rx="2" fill="#24506f"/><path d="M8 -3 L16 -7 L16 7 L8 3Z" fill="#24506f"/></g>'
 b += '<text x="600" y="246" text-anchor="middle" font-size="10" fill="#24506f">Flurkamera</text>'
 # Außenkamera
-b += f'<g transform="translate(976 300)"><rect x="-8" y="0" width="16" height="12" rx="2" fill="#24506f"/></g><text x="980" y="346" text-anchor="end" font-size="10" fill="#24506f">Außenkamera</text>'
+b += f'<g transform="translate(988 100)"><rect x="-8" y="0" width="16" height="12" rx="2" fill="#24506f"/><path d="M-8 3 L-15 -1 L-15 13 L-8 9Z" fill="#24506f"/></g><text x="996" y="72" text-anchor="end" font-size="10" fill="#24506f">Außenkamera</text>'
 # Funkmast
 b += '<g transform="translate(457 110)"><line y1="20" y2="-30" stroke="#24506f" stroke-width="3"/><circle cy="-32" r="4" fill="#ff7a3d"/></g><text x="470" y="84" font-size="10" fill="#24506f">Funkmast</text>'
 # Eingang

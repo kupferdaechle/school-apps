@@ -15,23 +15,25 @@ Ana Ruiz schob um 22:41 den Außenriegel der Kühlkammer vor, um Vahl kurz einzu
 | --- | --- |
 | 22:10–22:22 | Vahl in seinem Büro, 22:15–22:22 Streit mit Okafor (Becher „Chefin“ bleibt stehen) |
 | 22:24 | Vahl holt Herztabletten bei Sommer |
-| 22:27 | Vahl trifft Brandt vor dem Funkraum |
+| 22:27 | Vahl trifft Brandt vor der Krankenstation |
 | 22:28–22:35 | Brandt im Labor (löscht Rohdaten), Vahl im Bohrkern-Archiv |
 | 22:30–22:33 | Vahl funkt per Handfunk aus dem Archiv nach Kap Frost |
-| 22:33–22:35 | Larsen geht vom Generatorraum nach Osten (Dahl, Haller sehen ihn 22:34) |
-| 22:33–22:38 | Torres allein vor dem Technikraum |
-| 22:35–22:50 | Larsen im Lagerraum |
+| 22:33–22:36 | Larsen geht vom Generatorraum nach Osten (Dahl, Haller sehen ihn 22:34; Torres und Brandt 22:35) |
+| 22:33–22:37 | Torres allein vor dem Technikraum, sieht Brandt und Larsen |
+| 22:35 | Brandt verlässt den Labortrakt, begegnet Larsen und Torres |
+| 22:36–22:50 | Larsen im Lagerraum |
 | 22:36 | Brandt in der Messe (Haller) |
 | 22:38–22:39 | Dahl verlässt die Messe, Ana geht an ihm vorbei nach Osten |
-| 22:40 | Vahl geht in die Kühlkammer, Okafor in die Küche |
+| 22:40 | Vahl geht in die Kühlkammer |
 | 22:41 | Ana schiebt den Riegel vor, Larsen hört „Klack“ |
+| 22:42 | Okafor geht in die Küche |
 | 22:43–23:02 | Ana in Vahls Büro (Badge), kopiert Daten |
 | 22:43–22:45 | Lindqvist durch den Labortrakt zum Notausgang, Riegel zu |
 | 22:45–22:49 | Brandt in der Küche bei Okafor |
 | 22:47–22:58 | Vahl drückt viermal den Notknopf, ohne Strom |
 | 22:50 | Foto Lindqvist: rote Mütze in Vahls Bürofenster |
 | 22:51 | Haller sieht Larsen nach Westen zurückgehen |
-| 22:52–22:56 | Sommer im Probenlager, hört „Vahl“ tippen (in Wahrheit Ana) |
+| 22:52–22:55 | Sommer im Probenlager, hört „Vahl“ tippen (in Wahrheit Ana) |
 | 23:03 | Ana und Wielicki begegnen sich bei der Küche |
 | 23:06 | Wielicki raucht im hinteren Flur, hört Klopfen, geht |
 | 07:10 | Wielicki findet Vahl |
