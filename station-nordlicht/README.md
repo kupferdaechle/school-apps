@@ -68,13 +68,13 @@ Cloudflare selbst hat keinen Browser für die PDF-Erzeugung. Passt das eingechec
 
 ## Lehrkraft-Bereich mit Cloudflare Access schützen
 
-Cloudflare Access (Teil von „Zero Trust“, kostenlos bis 50 Personen) zeigt vor `/lehrkraft/` eine Anmeldung: Man gibt die E-Mail-Adresse ein und bekommt einen Code. Nur freigegebene Adressen kommen hinein. Beim ersten Öffnen von Zero Trust wählt man einen Team-Namen und den Free-Plan; je nach Konto fragt Cloudflare dabei auch beim kostenlosen Plan nach einer Zahlungsmethode.
+Cloudflare Access (Teil von „Zero Trust“, kostenlos bis 50 Personen) zeigt vor `/lehrkraft/` eine Anmeldung: Man gibt die E-Mail-Adresse ein und bekommt einen Code. Nur freigegebene Adressen kommen hinein. Beim ersten Öffnen von Zero Trust wählt man einen Team-Namen und den **Zero Trust Free plan**. Cloudflare verlangt dabei auch für den kostenlosen Plan Zahlungsangaben (laut Cloudflare-Doku wird nichts abgebucht).
 
 Die Schritte folgen der Cloudflare-Anleitung „Enable Access on your *.pages.dev domain“ (Pages → Known issues):
 
 1. **Workers & Pages** → Projekt `station-nordlicht` → **Settings** → **General** → **Enable access policy**.
    Das schützt zunächst nur die Vorschau-Adressen (`*.station-nordlicht.pages.dev`), nicht die Hauptadresse.
-2. Bei der neuen Access-Richtlinie auf **Manage** klicken. Es öffnet sich Zero Trust → **Access** → **Applications** → das Projekt auswählen → **Configure**.
+2. Bei der neuen Access-Richtlinie auf **Manage** klicken. Es öffnet sich Zero Trust → **Access controls** → **Applications** → das Projekt auswählen → **Configure**.
 3. Unter **Public hostname**:
    - im Feld **Subdomain** das `*` löschen,
    - im Feld **Path** `lehrkraft` eintragen,
@@ -82,7 +82,7 @@ Die Schritte folgen der Cloudflare-Anleitung „Enable Access on your *.pages.de
    - **Save**.
    Jetzt ist `station-nordlicht.pages.dev/lehrkraft` mit allem darunter geschützt, die Spielseite bleibt öffentlich.
 4. Zurück zum Pages-Projekt → **Settings** → **General** → **Enable access policy** noch einmal auswählen. Damit sind auch die Vorschau-Adressen wieder geschützt (dort liegt ebenfalls ein `/lehrkraft/`!).
-   Unter Zero Trust → Access → Applications müssen jetzt **zwei** Anwendungen stehen: eine für `station-nordlicht.pages.dev/lehrkraft` und eine für `*.station-nordlicht.pages.dev`.
+   Unter Zero Trust → Access controls → Applications müssen jetzt **zwei** Anwendungen stehen: eine für `station-nordlicht.pages.dev/lehrkraft` und eine für `*.station-nordlicht.pages.dev`.
 5. In **beiden** Anwendungen unter **Policies** prüfen: Aktion **Allow**, Regel **Include → Emails** mit deiner Adresse (weitere Kolleg:innen bei Bedarf dazu). Als Anmeldemethode genügt **One-time PIN** (Code per E-Mail).
 6. Optional: Wer keine Vorschau-Adressen braucht, schaltet sie ganz ab: **Settings → Builds → Branch control → Preview branches: None**.
 
@@ -101,7 +101,7 @@ Zeigt eine dieser Adressen ohne Anmeldung den Lehrkraft-Bereich, ist der Schutz 
 
 ### Eigene Domain später
 
-Unter Pages → **Custom domains** hinzufügen. Danach in Zero Trust → Access → Applications → **Create new application** → **Self-hosted** eine weitere Anwendung für `deine-domain/lehrkraft` anlegen (gleiche Policy), und die Basis-URL ändern (PDF neu erzeugen).
+Unter Pages → **Custom domains** hinzufügen. Danach in Zero Trust → Access controls → Applications → **Create new application** → **Self-hosted and private** → **Add public hostname** eine weitere Anwendung für `deine-domain/lehrkraft` anlegen (gleiche Policy), und die Basis-URL ändern (PDF neu erzeugen).
 
 ## Warum nicht GitHub Pages?
 
