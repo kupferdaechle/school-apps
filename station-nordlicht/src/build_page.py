@@ -2,6 +2,24 @@
 import json, base64
 from data import ROLES, ARGUS, UPD, INTRO, RULES
 
+# Selbst gehostete Schriften (statt Google Fonts): offline nutzbar, keine Daten an Dritte.
+FONTS = [  # (Familie, Gewicht, Datei in assets/fonts/)
+    ("Barlow", 400, "barlow-400.woff2"),
+    ("Barlow", 500, "barlow-500.woff2"),
+    ("Barlow", 600, "barlow-600.woff2"),
+    ("Barlow Condensed", 600, "barlow-condensed-600.woff2"),
+    ("Barlow Condensed", 700, "barlow-condensed-700.woff2"),
+    ("IBM Plex Mono", 400, "ibm-plex-mono-400.woff2"),
+    ("IBM Plex Mono", 500, "ibm-plex-mono-500.woff2"),
+]
+FONT_FACES = "\n".join(
+    f'@font-face{{font-family:"{fam}";font-style:normal;font-weight:{w};font-display:swap;src:url(fonts/{f}) format("woff2")}}'
+    for fam, w, f in FONTS)
+FAVICON = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E"
+           "%3Crect width='32' height='32' rx='6' fill='%2307131f'/%3E"
+           "%3Cpath d='M3 15C9 7 15 18 21 11S29 8 30 12L30 18C25 13 20 21 15 17S7 15 3 21Z' fill='%235fe0b0'/%3E"
+           "%3Cpath d='M0 24L10 21L18 23L26 20L32 22L32 32L0 32Z' fill='%23e8f1f7'/%3E%3C/svg%3E")
+
 
 def codes_and_roles():
     """Alle gültigen Codes (Rolle, aurora-, argus-) und die Rollendaten für die Seite."""
@@ -33,9 +51,13 @@ def build(base_url):
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Station Nordlicht</title>
-<meta name="claude:search" content="Krimi-Rollenspiel für den Unterricht: Spieler scannen einen QR-Code oder tippen einen Code ein und sehen ihre geheime Rolle auf einer Antarktis-Forschungsstation. Ein zweiter Code schaltet das Server-Update mit Systemprotokollen frei. Dunkles Polarnacht-Design mit Nordlicht-Illustration.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#07131f">
+<link rel="canonical" href="{base_url}">
+<link rel="icon" href="{FAVICON}">
+<style>
+{FONT_FACES}
+</style>
 <style>
 :root{{color-scheme:dark;--bg:#07131f;--bg2:#0e2235;--ink:#e8f1f7;--mute:#9fb6c8;--ice:#bfe3f2;--aur:#5fe0b0;--sig:#ff7a3d;--line:#21405a}}
 *{{box-sizing:border-box;min-width:0}}
@@ -50,7 +72,9 @@ button,input{{font:inherit}}
 <style>
 .hero{{position:relative;min-height:42vh;display:flex;align-items:flex-end;overflow:hidden}}
 .hero svg{{position:absolute;inset:0;width:100%;height:100%}}
-.hero .t{{position:relative;max-width:760px;margin:0 auto;width:100%;padding:0 18px 22px}}
+.hero .t{{position:relative;z-index:1;max-width:760px;margin:0 auto;width:100%;padding:0 18px 22px}}
+/* Lesbarkeit: dunkler Verlauf hinter Titel und Untertitel (sonst weiß auf Schnee) */
+.hero::after{{content:"";position:absolute;left:0;right:0;bottom:0;height:min(190px,60%);background:linear-gradient(rgba(7,19,31,0),rgba(7,19,31,.82) 55%,var(--bg));pointer-events:none}}
 .hero h1{{font-size:clamp(40px,9vw,64px);letter-spacing:.01em}}
 .hero p{{margin:.3em 0 0;color:var(--ice);font-size:18px}}
 .aur{{animation:wave 9s ease-in-out infinite alternate;transform-origin:center}}
@@ -173,6 +197,7 @@ render();
 if(location.hash.length>1)use(decodeURIComponent(location.hash.slice(1)),true);
 addEventListener('hashchange',()=>use(decodeURIComponent(location.hash.slice(1)),true));
 }}
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{{}}));
 </script>
 </body></html>'''
     return html

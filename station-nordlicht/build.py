@@ -33,6 +33,7 @@ PDF_NAME = "Druckmaterial_Station_Nordlicht.pdf"
 FINGERPRINT = DRUCK / "fingerabdruck.json"
 TEACHER = "lehrkraft"
 PLAN_FILES = {"nordlicht": "Grundriss_Station_Nordlicht.svg", "kapfrost": "Grundriss_Kap_Frost.svg"}
+FONTS = ROOT / "assets" / "fonts"
 
 
 def sha256(text: str) -> str:
@@ -97,7 +98,19 @@ def main() -> None:
     DIST.mkdir()
 
     # Öffentlicher Spielerbereich
-    write(DIST / "index.html", build_page.build(base_url))
+    index_html = build_page.build(base_url)
+    write(DIST / "index.html", index_html)
+    fonts = [f for _fam, _w, f in build_page.FONTS]
+    (DIST / "fonts").mkdir()
+    for f in fonts + sorted(p.name for p in FONTS.glob("OFL-*.txt")):
+        shutil.copy2(FONTS / f, DIST / "fonts" / f)
+    # Service Worker: neue Cache-Version, sobald sich Seite oder Schriften ändern
+    assets = ["./"] + [f"fonts/{f}" for f in fonts]
+    font_bytes = b"".join((FONTS / f).read_bytes() for f in fonts)
+    version = hashlib.sha256(index_html.encode("utf-8") + font_bytes).hexdigest()[:12]
+    sw = (ROOT / "src" / "sw.js").read_text("utf-8")
+    write(DIST / "sw.js", sw.replace("__CACHE__", f"nordlicht-{version}").replace("__ASSETS__", json.dumps(assets)))
+    shutil.copy2(ROOT / "src" / "_headers", DIST / "_headers")
 
     # Lehrkraft-Bereich (nur hinter Cloudflare Access!)
     plans = build_plans.build()

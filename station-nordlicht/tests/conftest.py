@@ -1,0 +1,85 @@
+"""Gemeinsame Test-Hilfen: frischer Build, lokaler Server wie Cloudflare Pages, Browser."""
+import functools
+import http.server
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+DIST = ROOT / "dist"
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src"))
+
+
+def parse_headers(text):
+    """Liest dist/_headers (Cloudflare-Format) in [(muster, [(name, wert)])]."""
+    rules = []
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line[0].isspace():
+            rules.append((line.strip(), []))
+        else:
+            name, value = line.strip().split(":", 1)
+            rules[-1][1].append((name.strip(), value.strip()))
+    return rules
+
+
+def matches(pattern, path):
+    return path.startswith(pattern[:-1]) if pattern.endswith("*") else path == pattern
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    rules = []
+
+    def end_headers(self):
+        path = self.path.split("?", 1)[0].split("#", 1)[0]
+        for pattern, headers in self.rules:
+            if matches(pattern, path):
+                for name, value in headers:
+                    self.send_header(name, value)
+        super().end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture(scope="session")
+def dist():
+    """Baut dist/ einmal pro Testlauf neu (mit der Basis-URL aus config.py)."""
+    subprocess.run([sys.executable, str(ROOT / "build.py")], check=True, cwd=ROOT, stdout=subprocess.DEVNULL)
+    return DIST
+
+
+@pytest.fixture(scope="session")
+def server(dist):
+    Handler.rules = parse_headers((dist / "_headers").read_text("utf-8"))
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=str(dist)))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}/"
+    httpd.shutdown()
+
+
+@pytest.fixture(scope="session")
+def pw():
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        yield p
+
+
+@pytest.fixture(scope="session")
+def browser(pw):
+    import pdf  # nutzt dieselbe Browser-Suche wie die PDF-Erzeugung
+
+    b = pdf._launch(pw)
+    yield b
+    b.close()
+
+
+@pytest.fixture(scope="session")
+def devices(pw):
+    return pw.devices
