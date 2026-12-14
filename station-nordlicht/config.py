@@ -13,7 +13,7 @@ Playwright, siehe README.md).
 import os
 from urllib.parse import urlsplit
 
-DEFAULT_BASE_URL = "https://station-nordlicht.pages.dev/"
+DEFAULT_BASE_URL = "https://station-nordlicht.neilrichter.workers.dev/"
 
 
 def base_url() -> str:

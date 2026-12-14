@@ -49,7 +49,7 @@ Cloudflare selbst hat keinen Browser für die PDF-Erzeugung. Passt das eingechec
 
 ## Veröffentlichen mit Cloudflare Workers (kostenlos, ohne eigene Domain)
 
-Die Website ist ein Worker ohne eigenen Code: `wrangler.jsonc` sagt Cloudflare nur, dass der Ordner `dist/` ausgeliefert wird. Die Adresse lautet dann `https://station-nordlicht.<konto>.workers.dev/`. `<konto>` ist die workers.dev-Subdomain deines Cloudflare-Kontos.
+Die Website ist ein Worker ohne eigenen Code: `wrangler.jsonc` sagt Cloudflare nur, dass der Ordner `dist/` ausgeliefert wird. Die Adresse lautet `https://station-nordlicht.neilrichter.workers.dev/` (`neilrichter` ist die workers.dev-Subdomain des Cloudflare-Kontos).
 
 **Hinweis:** Das GitHub-Repository ist öffentlich, `LOESUNG.md` und alle Rollen sind dort lesbar. Der Schutz unten gilt nur für die Website. Soll auch der Quelltext geheim bleiben, das Repository auf privat stellen; Cloudflare funktioniert auch damit.
 
@@ -57,7 +57,7 @@ Die Website ist ein Worker ohne eigenen Code: `wrangler.jsonc` sagt Cloudflare n
 
 1. Bei <https://dash.cloudflare.com> anmelden (kostenloses Konto).
 2. Worker anlegen (falls noch nicht geschehen): **Workers & Pages** → **Create application** → GitHub verbinden, Cloudflare den Zugriff auf `kupferdaechle/school-apps` erlauben (nur dieses Repository reicht), Repository wählen. **Name:** `station-nordlicht`. Er muss genau dem `name` in `wrangler.jsonc` entsprechen.
-3. **Adresse ablesen:** Worker `station-nordlicht` → **Settings** → **Domains & Routes** → Zeile `workers.dev`. Dort steht `station-nordlicht.<konto>.workers.dev`. Diese Adresse als Basis-URL eintragen (siehe „Basis-URL ändern“: `config.py`, PDF neu erzeugen, pushen).
+3. **Adresse ablesen:** Worker `station-nordlicht` → **Settings** → **Domains & Routes** → Zeile `workers.dev`. Dort steht `station-nordlicht.neilrichter.workers.dev`. Diese Adresse ist als Basis-URL eingetragen; bei einer anderen Adresse sie neu eintragen (siehe „Basis-URL ändern“: `config.py`, PDF neu erzeugen, pushen).
 4. **Build-Einstellungen:** Worker → **Settings** → **Build** → Build-Konfiguration bearbeiten:
    - **Git branch:** `main`
    - **Build command:** `python -m pip install -r requirements.txt && python build.py`
@@ -67,7 +67,7 @@ Die Website ist ein Worker ohne eigenen Code: `wrangler.jsonc` sagt Cloudflare n
    - **Build watch paths:** Include `station-nordlicht/*`. Dann baut Cloudflare nur, wenn sich dieses Spiel ändert.
    - Variablen: keine nötig (Python 3.13.3 kommt aus `.python-version`).
 5. Den Lehrkraft-Bereich schützen (nächster Abschnitt).
-6. Erst jetzt nach `main` pushen bzw. unter **Deployments** den Build neu starten. Im Build-Log sollte stehen: `Druck-PDF ist aktuell (QR-Codes → https://station-nordlicht.<konto>.workers.dev/)` und am Ende von Wrangler `Deployed station-nordlicht` mit derselben Adresse.
+6. Erst jetzt nach `main` pushen bzw. unter **Deployments** den Build neu starten. Im Build-Log sollte stehen: `Druck-PDF ist aktuell (QR-Codes → https://station-nordlicht.neilrichter.workers.dev/)` und am Ende von Wrangler `Deployed station-nordlicht` mit derselben Adresse.
 
 Vorschau- und Versions-Adressen sind in `wrangler.jsonc` abgeschaltet (`"preview_urls": false`). Dort läge sonst ein zweiter, ungeschützter Lehrkraft-Bereich. Kontrolle: Worker → **Settings** → **Domains & Routes**, die Zeile für Preview- bzw. Version-URLs muss **deaktiviert** sein.
 
@@ -80,20 +80,20 @@ Cloudflare Access (Teil von „Zero Trust“, kostenlos bis 50 Personen) zeigt v
 1. Anmeldung per Code einrichten (die Lehrkraft braucht dann kein Cloudflare-Konto): Zero Trust → **Integrations** → **Identity providers** → **Add new identity provider** → **One-time PIN**.
 2. Zero Trust → **Access controls** → **Applications** → **Create new application** → **Self-hosted and private**.
 3. **Add public hostname**:
-   - Steht `<konto>.workers.dev` in der Liste **Domain**: **Subdomain** `station-nordlicht`, **Domain** `<konto>.workers.dev`, **Path** `lehrkraft`.
-   - Sonst **Switch to custom input**: **Hostname** `station-nordlicht.<konto>.workers.dev`, **Path** `lehrkraft`.
+   - Steht `neilrichter.workers.dev` in der Liste **Domain**: **Subdomain** `station-nordlicht`, **Domain** `neilrichter.workers.dev`, **Path** `lehrkraft`.
+   - Sonst **Switch to custom input**: **Hostname** `station-nordlicht.neilrichter.workers.dev`, **Path** `lehrkraft`.
    - **Application name** z. B. `Nordlicht Lehrkraft`.
 4. **Policies:** Aktion **Allow**, Regel **Include → Emails** mit der E-Mail-Adresse der Lehrkraft (weitere Personen bei Bedarf dazu).
 5. **Login methods:** **One-time PIN** anhaken. Dann speichern.
 
-Damit ist `station-nordlicht.<konto>.workers.dev/lehrkraft` mit allem darunter geschützt, die Spielseite bleibt öffentlich.
+Damit ist `station-nordlicht.neilrichter.workers.dev/lehrkraft` mit allem darunter geschützt, die Spielseite bleibt öffentlich.
 
 ### Kontrolle (in einem privaten Browserfenster, nicht angemeldet)
 
 | Adresse | Erwartet |
 | --- | --- |
-| `https://station-nordlicht.<konto>.workers.dev/` | Spielseite |
-| `https://station-nordlicht.<konto>.workers.dev/#sturm-falke` | Rolle Dr. Maren Okafor |
+| `https://station-nordlicht.neilrichter.workers.dev/` | Spielseite |
+| `https://station-nordlicht.neilrichter.workers.dev/#sturm-falke` | Rolle Dr. Maren Okafor |
 | `…/lehrkraft/`, `…/lehrkraft`, `…/lehrkraft/index.html` | **Anmeldeseite** von Cloudflare Access |
 | `…/lehrkraft/Druckmaterial_Station_Nordlicht.pdf` | **Anmeldeseite** |
 | `…/%6Cehrkraft/` (verschlüsselt geschriebenes „l“) | **Anmeldeseite** (Cloudflare leitet erst auf `/lehrkraft/` um) |
