@@ -25,6 +25,7 @@ import config  # noqa: E402
 import build_page  # noqa: E402
 import build_plans  # noqa: E402
 import build_print  # noqa: E402
+import build_teacher  # noqa: E402
 
 DIST = ROOT / "dist"
 TMP = ROOT / "build"  # Zwischendateien, nicht im Repository
@@ -116,9 +117,18 @@ def main() -> None:
     plans = build_plans.build()
     for key, name in PLAN_FILES.items():
         write(DIST / TEACHER / name, plans[key])
-    print_html, _pages = build_print.build(base_url, plans)
+    print_html, pages = build_print.build(base_url, plans)
     pdf = ensure_pdf(print_html, base_url, args.pdf_neu)
     shutil.copy2(pdf, DIST / TEACHER / PDF_NAME)
+    write(DIST / TEACHER / "index.html", build_teacher.build(
+        base_url=base_url,
+        loesung_md=(ROOT / "LOESUNG.md").read_text("utf-8"),
+        pages_info=pages,
+        pdf_name=PDF_NAME,
+        pdf_kb=round(pdf.stat().st_size / 1024),
+        plan_files=[(PLAN_FILES["nordlicht"], "Grundriss Station Nordlicht"),
+                    (PLAN_FILES["kapfrost"], "Grundriss Außencamp Kap Frost")],
+    ))
 
     files = sorted(p.relative_to(DIST).as_posix() for p in DIST.rglob("*") if p.is_file())
     print(f"Fertig: {len(files)} Dateien in dist/")
