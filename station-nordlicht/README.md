@@ -48,7 +48,7 @@ Cloudflare selbst hat keinen Browser für die PDF-Erzeugung. Passt das eingechec
 
 ## Veröffentlichen mit Cloudflare Pages (kostenlos, ohne eigene Domain)
 
-**Vorher:** Das GitHub-Repository sollte **privat** sein. Sonst kann jede Person `LOESUNG.md` und alle Rollen direkt auf GitHub lesen, und der Schutz des Lehrkraft-Bereichs wäre wirkungslos. Cloudflare Pages funktioniert auch mit privaten Repositories.
+**Hinweis:** Das GitHub-Repository ist öffentlich, `LOESUNG.md` und alle Rollen sind dort lesbar. Der Schutz unten gilt nur für die Website. Soll auch der Quelltext geheim bleiben, das Repository auf privat stellen; Cloudflare Pages funktioniert auch damit.
 
 1. Bei <https://dash.cloudflare.com> anmelden (kostenloses Konto).
 2. **Workers & Pages** → **Create application** → unten auf **Get started** bzw. **Continue to Pages** → **Import an existing Git repository**.
@@ -83,9 +83,11 @@ Die Schritte folgen der Cloudflare-Anleitung „Enable Access on your *.pages.de
    Jetzt ist `station-nordlicht.pages.dev/lehrkraft` mit allem darunter geschützt, die Spielseite bleibt öffentlich.
 4. Zurück zum Pages-Projekt → **Settings** → **General** → **Enable access policy** noch einmal auswählen. Damit sind auch die Vorschau-Adressen wieder geschützt (dort liegt ebenfalls ein `/lehrkraft/`!).
    Unter Zero Trust → Access controls → Applications müssen jetzt **zwei** Anwendungen stehen: eine für `station-nordlicht.pages.dev/lehrkraft` und eine für `*.station-nordlicht.pages.dev`.
-5. In **beiden** Anwendungen unter **Policies** prüfen: Aktion **Allow**, Regel **Include → Emails** mit deiner Adresse (weitere Kolleg:innen bei Bedarf dazu).
-   Anmeldemethode: Für dich allein reicht die voreingestellte Anmeldung mit dem Cloudflare-Konto. Sollen Kolleg:innen ohne Cloudflare-Konto hinein, einmal Zero Trust → **Integrations** → **Identity providers** → **Add new identity provider** → **One-time PIN** hinzufügen und in beiden Anwendungen unter **Login methods** anhaken. Dann bekommt man den Code per E-Mail.
-6. Optional: Wer keine Vorschau-Adressen braucht, schaltet sie ganz ab: **Settings → Builds → Branch control → Preview branches: None**.
+5. Anmeldung per Code einrichten (die Lehrkraft braucht dann kein Cloudflare-Konto): Zero Trust → **Integrations** → **Identity providers** → **Add new identity provider** → **One-time PIN**.
+6. In **beiden** Anwendungen:
+   - unter **Policies**: Aktion **Allow**, Regel **Include → Emails** mit der E-Mail-Adresse der Lehrkraft (weitere Personen bei Bedarf dazu),
+   - unter **Login methods**: **One-time PIN** anhaken.
+7. Vorschau-Adressen abschalten: **Workers & Pages** → `station-nordlicht` → **Settings** → **Builds** → **Branch control** → **Preview branches: None**. Dann geht nur `main` online; Arbeitsbranches erzeugen keine weiteren Adressen mit Lehrkraft-Bereich.
 
 ### Kontrolle (in einem privaten Browserfenster, nicht angemeldet)
 
@@ -96,7 +98,7 @@ Die Schritte folgen der Cloudflare-Anleitung „Enable Access on your *.pages.de
 | `…/lehrkraft/`, `…/lehrkraft`, `…/lehrkraft/index.html` | **Anmeldeseite** von Cloudflare Access |
 | `…/lehrkraft/Druckmaterial_Station_Nordlicht.pdf` | **Anmeldeseite** |
 | `…/LEHRKRAFT/` (Großbuchstaben) | Spielseite oder Fehler, **nie** der Lehrkraft-Bereich |
-| Vorschau-Adresse, z. B. `https://<branch>.station-nordlicht.pages.dev/` | **Anmeldeseite** |
+| Vorschau-Adresse, z. B. `https://<branch>.station-nordlicht.pages.dev/` | **Anmeldeseite** oder Fehlerseite (keine Vorschau vorhanden) |
 
 Zeigt eine dieser Adressen ohne Anmeldung den Lehrkraft-Bereich, ist der Schutz nicht richtig eingerichtet. Dann bitte nicht weiter teilen, sondern zuerst die Schritte oben prüfen.
 

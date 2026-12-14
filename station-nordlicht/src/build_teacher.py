@@ -54,15 +54,16 @@ IMPULSE = [  # Vorschlag für die freie Diskussion
     "Vertuschen, fälschen, löschen, wegsehen: Welche „kleine“ Entscheidung hat am meisten zum Tod beigetragen?",
 ]
 
-# Reihenfolge, in der Kap-Frost-Rollen ab der 11. Person dazukommen (Vorschlag, im Material nicht festgelegt)
+# Kap-Frost-Rollen kommen ab der 11. Person in Nummernfolge dazu (K11, K12, … K17).
+# Der Text sagt der Lehrkraft, was die jeweilige Rolle ins Spiel bringt.
 KAPFROST_REIHENFOLGE = [
+    (11, "Vahls letzter Funkspruch aus dem Archiv; wollte Co-Autor werden"),
+    (12, "gelöschte Notrufe 22:47–22:58 und Brandts Funkgespräch; Mitverantwortung"),
     (13, "hat Anas Nachrichten (22:38 und 23:15), der stärkste Hinweis auf die Täterin"),
     (14, "erklärt die Technik: Notknopf braucht Stromkreis C; Mitverantwortung (keine mechanische Öffnung)"),
     (15, "April-Vorfall und Treibstoffbericht „9 Tage“; belastet Okafor"),
-    (12, "gelöschte Notrufe 22:47–22:58 und Brandts Funkgespräch; Mitverantwortung"),
-    (17, "Außenkamera: Gestalt am Notausgang, rote Mütze um 22:50, Glimmen um 23:06"),
-    (11, "Vahls letzter Funkspruch aus dem Archiv; wollte Co-Autor werden"),
     (16, "Vahls Herzleiden 2021; ergänzt das gefälschte Attest von Sommer"),
+    (17, "Außenkamera: Gestalt am Notausgang, rote Mütze um 22:50, Glimmen um 23:06"),
 ]
 
 
@@ -354,9 +355,9 @@ small{color:var(--mute)}
 <p class="note">Kein Kap Frost, also auch keine Funkfenster: Die Regel dazu auf der Spielseite gilt in diesem Spiel nicht. Bei der Spieluhr „mit Kap Frost“ abwählen.</p></div>
 <div><h3 style="margin-top:0">11–17 Personen · mit Kap Frost</h3>
 <div class="tablewrap"><table><thead><tr><th>Material</th><th>PDF</th><th>Hinweis</th></tr></thead><tbody>%%T17%%</tbody></table></div>
-<p>Immer alle zehn Nordlicht-Rollen (N01–N10) vergeben, Ana Ruiz (N03) muss dabei sein. Kap-Frost-Rollen kommen in dieser Reihenfolge dazu:</p>
-<div class="tablewrap"><table><thead><tr><th>Ab Person</th><th>Rolle</th><th>Warum</th></tr></thead><tbody>%%REIHEN%%</tbody></table></div>
-<p><small>Die Reihenfolge ist ein Vorschlag (im Material nicht festgelegt). Bei 11–12 Personen ist Kap Frost sehr klein; die Gruppe dort braucht dann vor allem die Funkfenster.</small></p></div>
+<p>Immer alle zehn Nordlicht-Rollen (N01–N10) vergeben, Ana Ruiz (N03) muss dabei sein. Kap-Frost-Rollen kommen in Nummernfolge dazu:</p>
+<div class="tablewrap"><table><thead><tr><th>Ab Person</th><th>Rolle</th><th>Was die Rolle beiträgt</th></tr></thead><tbody>%%REIHEN%%</tbody></table></div>
+<p><small>Bei 11–12 Personen ist Kap Frost sehr klein; die Gruppe dort braucht dann vor allem die Funkfenster.</small></p></div>
 </div></section>
 
 <section id="loesung"><h2>Lösung</h2>
