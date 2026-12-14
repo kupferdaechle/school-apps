@@ -1,28 +1,35 @@
-import json, base64, sys
-sys.path.insert(0, '/home/claude/nordlicht')
+"""Erzeugt die öffentliche Spielseite (dist/index.html)."""
+import json, base64
 from data import ROLES, ARGUS, UPD, INTRO, RULES
 
-roles = {}
-codes = {}
-for r in ROLES:
-    rid = str(r['n'])
-    roles[rid] = dict(name=r['name'], job=r['job'], st=r['station'], pub=r['public'], vahl=r['vahl'],
-                      abend=r['abend'], weiss=r['weiss'], geh=r['geheimnis'], ziel=r['ziel'])
-    word = r['code']
-    codes[word] = ['r', rid]
-    u = UPD[r['n']]
-    roles[rid]['u'] = u['u']; roles[rid]['uz'] = u['ziel']
-    codes['aurora-' + word] = ['u', rid]
-    if r['n'] <= 10:
-        roles[rid]['v'] = u.get('v', u['u'])
-        codes['argus-' + word] = ['v', rid]
 
-payload = json.dumps(dict(roles=roles, codes=codes, argus=ARGUS), ensure_ascii=False)
-enc = base64.b64encode(payload.encode('utf-8')).decode()[::-1]
+def codes_and_roles():
+    """Alle gültigen Codes (Rolle, aurora-, argus-) und die Rollendaten für die Seite."""
+    roles = {}
+    codes = {}
+    for r in ROLES:
+        rid = str(r['n'])
+        roles[rid] = dict(name=r['name'], job=r['job'], st=r['station'], pub=r['public'], vahl=r['vahl'],
+                          abend=r['abend'], weiss=r['weiss'], geh=r['geheimnis'], ziel=r['ziel'])
+        word = r['code']
+        codes[word] = ['r', rid]
+        u = UPD[r['n']]
+        roles[rid]['u'] = u['u']; roles[rid]['uz'] = u['ziel']
+        codes['aurora-' + word] = ['u', rid]
+        if r['n'] <= 10:
+            roles[rid]['v'] = u.get('v', u['u'])
+            codes['argus-' + word] = ['v', rid]
+    return roles, codes
 
-rules_html = ''.join(f'<li>{x}</li>' for x in RULES)
 
-html = f'''<!DOCTYPE html>
+def build(base_url):
+    roles, codes = codes_and_roles()
+    payload = json.dumps(dict(roles=roles, codes=codes, argus=ARGUS), ensure_ascii=False)
+    enc = base64.b64encode(payload.encode('utf-8')).decode()[::-1]
+
+    rules_html = ''.join(f'<li>{x}</li>' for x in RULES)
+
+    html = f'''<!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Station Nordlicht</title>
@@ -168,5 +175,4 @@ addEventListener('hashchange',()=>use(decodeURIComponent(location.hash.slice(1))
 }}
 </script>
 </body></html>'''
-open('./index.html', 'w').write(html)
-print(len(html), len(codes))
+    return html

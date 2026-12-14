@@ -1,0 +1,7 @@
+-r requirements.txt
+# nur lokal: Druck-PDF erzeugen und Tests
+playwright==1.66.0
+pytest==9.2.0
+pymupdf==2.2
+zxing-cpp==3.2.2
+pillow

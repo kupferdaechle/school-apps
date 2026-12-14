@@ -1,9 +1,7 @@
-import sys, io
-sys.path.insert(0, '/home/claude/nordlicht')
+"""Druck-HTML (Rollenkarten mit QR, Server-Karten, Namensschilder, Grundrisse,
+Ermittlungsbogen). pdf.py macht daraus das Druck-PDF."""
 import qrcode, qrcode.image.svg
 from data import ROLES
-
-URL = "https://claude.ai/artifact/77irF6nygZR8Ea56priKSp"
 
 def qr(data):
     img = qrcode.make(data, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=1,
@@ -54,54 +52,62 @@ body{margin:0;font-family:Inter,'DejaVu Sans',sans-serif;color:#0b1d2e}
 .leg{margin:4mm 12mm 0;font-size:3.2mm;color:#24506f}
 """
 
-pages = []
+def build(base_url, plans):
+    """Liefert (print_html, seiten_info)."""
+    pages = []
+    info = []  # (Art, [Kartennummern]) je Druckseite
 
-# Rollenkarten
-for i in range(0, 17, 4):
-    cells = ''
-    for r in ROLES[i:i+4]:
-        cells += f'''<div class="card dark"><p class="k">Station Nordlicht</p><p class="s">Rollenkarte · verdeckt ziehen, niemandem zeigen</p>
-        <div class="qrw">{qr(URL + '#' + r['code'])}</div>
-        <div class="code">{r['code']}</div><div class="small">Scannen oder Code auf der Spielseite eintippen</div><div class="nr">{num(r)}</div></div>'''
-    pages.append(f'<section class="sheet grid4">{cells}</section>')
-
-# Server-Karten
-def srv(prefix, roles, label):
-    for i in range(0, len(roles), 4):
+    # Rollenkarten
+    for i in range(0, 17, 4):
         cells = ''
-        for r in roles[i:i+4]:
-            c = prefix + r['code']
-            cells += f'''<div class="card srv"><p class="k">ARGUS ist online</p><p class="s">Server-Update · {label}</p>
-            <p class="role">{r['name']}</p><p class="s" style="margin-top:0">{r['job']}</p>
-            <div class="qrw" style="border:0.4mm solid #0b1d2e">{qr(URL + '#' + c)}</div>
-            <div class="code">{c}</div><div class="nr">{num(r)}</div></div>'''
+        for r in ROLES[i:i+4]:
+            cells += f'''<div class="card dark"><p class="k">Station Nordlicht</p><p class="s">Rollenkarte · verdeckt ziehen, niemandem zeigen</p>
+        <div class="qrw">{qr(base_url + '#' + r['code'])}</div>
+        <div class="code">{r['code']}</div><div class="small">Scannen oder Code auf der Spielseite eintippen</div><div class="nr">{num(r)}</div></div>'''
         pages.append(f'<section class="sheet grid4">{cells}</section>')
+        info.append(('Rollenkarten', [num(r) for r in ROLES[i:i+4]]))
 
-srv('aurora-', ROLES, 'Spiel mit Kap Frost')
-srv('argus-', ROLES[:10], 'Spiel nur Nordlicht (10er)')
+    # Server-Karten
+    def srv(prefix, roles, label):
+        for i in range(0, len(roles), 4):
+            cells = ''
+            for r in roles[i:i+4]:
+                c = prefix + r['code']
+                cells += f'''<div class="card srv"><p class="k">ARGUS ist online</p><p class="s">Server-Update · {label}</p>
+            <p class="role">{r['name']}</p><p class="s" style="margin-top:0">{r['job']}</p>
+            <div class="qrw" style="border:0.4mm solid #0b1d2e">{qr(base_url + '#' + c)}</div>
+            <div class="code">{c}</div><div class="nr">{num(r)}</div></div>'''
+            pages.append(f'<section class="sheet grid4">{cells}</section>')
+            info.append((f'Server-Karten {prefix}… ({label})', [num(r) for r in roles[i:i+4]]))
 
-# Namensschilder
-for i in range(0, 17, 10):
-    cells = ''
-    for r in ROLES[i:i+10]:
-        kf = r['station'] != 'Nordlicht'
-        st = 'Außencamp Kap Frost' if kf else 'Station Nordlicht'
-        cells += f'<div class="badge {"kf" if kf else ""}"><div class="bar"></div><div class="in"><div class="st">{st}</div><div class="nm">{r["name"]}</div><div class="jb">{r["job"]}</div></div></div>'
-    pages.append(f'<section class="sheet grid10">{cells}</section>')
+    srv('aurora-', ROLES, 'Spiel mit Kap Frost')
+    srv('argus-', ROLES[:10], 'Spiel nur Nordlicht (10er)')
 
-PLAN_N = open('./plan_nordlicht.svg').read()
-PLAN_K = open('./plan_kapfrost.svg').read()
-pages.append(f'<section class="sheet plan"><div class="ph"><h1>Grundriss Station Nordlicht</h1><p>Antarktis · Erdgeschoss · Stand 14. Juni</p></div><div class="planimg">{PLAN_N}</div></section>')
-pages.append(f'<section class="sheet plan"><div class="ph"><h1>Grundriss Außencamp Kap Frost</h1><p>12 km nordöstlich von Nordlicht · Containerlager · Stand 14. Juni</p></div><div class="planimg">{PLAN_K}</div></section>')
+    # Namensschilder
+    for i in range(0, 17, 10):
+        cells = ''
+        for r in ROLES[i:i+10]:
+            kf = r['station'] != 'Nordlicht'
+            st = 'Außencamp Kap Frost' if kf else 'Station Nordlicht'
+            cells += f'<div class="badge {"kf" if kf else ""}"><div class="bar"></div><div class="in"><div class="st">{st}</div><div class="nm">{r["name"]}</div><div class="jb">{r["job"]}</div></div></div>'
+        pages.append(f'<section class="sheet grid10">{cells}</section>')
+        info.append(('Namensschilder', [num(r) for r in ROLES[i:i+10]]))
 
-times = ['22:20','22:25','22:30','22:35','22:40','22:45','22:50','22:55','23:00','23:05','23:10']
-names = ['Dr. Henrik Vahl'] + [r['name'] for r in ROLES[:10]]
-head = ''.join(f'<th>{t}</th>' for t in times)
-rows = ''.join(f'<tr><td class="nmc">{n}</td>' + '<td></td>'*len(times) + '</tr>' for n in names)
-pages.append(f'''<section class="sheet plan"><div class="ph"><h1>Ermittlungsbogen: Wer war wann wo?</h1>
+    PLAN_N = plans['nordlicht']
+    PLAN_K = plans['kapfrost']
+    pages.append(f'<section class="sheet plan"><div class="ph"><h1>Grundriss Station Nordlicht</h1><p>Antarktis · Erdgeschoss · Stand 14. Juni</p></div><div class="planimg">{PLAN_N}</div></section>')
+    info.append(('Grundriss Station Nordlicht', []))
+    pages.append(f'<section class="sheet plan"><div class="ph"><h1>Grundriss Außencamp Kap Frost</h1><p>12 km nordöstlich von Nordlicht · Containerlager · Stand 14. Juni</p></div><div class="planimg">{PLAN_K}</div></section>')
+    info.append(('Grundriss Außencamp Kap Frost', []))
+
+    times = ['22:20','22:25','22:30','22:35','22:40','22:45','22:50','22:55','23:00','23:05','23:10']
+    names = ['Dr. Henrik Vahl'] + [r['name'] for r in ROLES[:10]]
+    head = ''.join(f'<th>{t}</th>' for t in times)
+    rows = ''.join(f'<tr><td class="nmc">{n}</td>' + '<td></td>'*len(times) + '</tr>' for n in names)
+    pages.append(f'''<section class="sheet plan"><div class="ph"><h1>Ermittlungsbogen: Wer war wann wo?</h1>
 <p>Tragt ein, wo jede Person war (Kürzel unten). Ein Fragezeichen, wenn es niemand bestätigen kann. Wann wurde der Riegel vorgeschoben, und wer hatte Gelegenheit?</p></div>
 <table class="eb"><thead><tr><th>Person</th>{head}</tr></thead><tbody>{rows}</tbody></table>
 <p class="leg"><b>Kürzel:</b> Zi = eigenes Zimmer · Me = Messe · Kü = Küche · Fu = Funkraum · Bü = Büro Leitung · Kr = Krankenstation · We = Wetterbüro · Te = Technik · Ge = Generatorraum · La = Labor · BV = Büro Vahl · Ar = Bohrkern-Archiv · LR = Lagerraum · PL = Probenlager · KK = Kühlkammer · HF = hinterer Flur · Dr = draußen · F = Flur</p></section>''')
-html = f'<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>{CSS}</style></head><body>{"".join(pages)}</body></html>'
-open('./print.html', 'w').write(html)
-print(len(pages), 'pages')
+    info.append(('Ermittlungsbogen (Nordlicht)', []))
+    html = f'<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>{CSS}</style></head><body>{"".join(pages)}</body></html>'
+    return html, info

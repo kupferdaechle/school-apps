@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Baut die komplette Website nach dist/.
+
+    python build.py            normaler Build (auch auf Cloudflare Pages)
+    python build.py --pdf-neu  Druck-PDF auf jeden Fall neu erzeugen
+
+Das Druck-PDF braucht einen Browser (Playwright/Chromium). Deshalb liegt das
+fertige PDF im Repository unter druck/, zusammen mit einem Fingerabdruck der
+Druckvorlage (Basis-URL + alle Karteninhalte). Passt der Fingerabdruck, wird
+das PDF nur kopiert. Passt er nicht (z. B. neue Basis-URL), wird es neu
+erzeugt; ohne Browser bricht der Build mit einer Anleitung ab, damit nie
+QR-Codes mit einer falschen Adresse veröffentlicht werden.
+"""
+import argparse
+import hashlib
+import json
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "src"))
+
+import config  # noqa: E402
+import build_page  # noqa: E402
+import build_plans  # noqa: E402
+import build_print  # noqa: E402
+
+DIST = ROOT / "dist"
+TMP = ROOT / "build"  # Zwischendateien, nicht im Repository
+DRUCK = ROOT / "druck"
+PDF_NAME = "Druckmaterial_Station_Nordlicht.pdf"
+FINGERPRINT = DRUCK / "fingerabdruck.json"
+TEACHER = "lehrkraft"
+PLAN_FILES = {"nordlicht": "Grundriss_Station_Nordlicht.svg", "kapfrost": "Grundriss_Kap_Frost.svg"}
+
+
+def sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def ensure_pdf(print_html: str, base_url: str, force: bool) -> Path:
+    """Sorgt dafür, dass druck/ ein PDF enthält, das genau zu print_html passt."""
+    pdf = DRUCK / PDF_NAME
+    digest = sha256(print_html)
+    old = json.loads(FINGERPRINT.read_text("utf-8")) if FINGERPRINT.exists() else {}
+    if not force and pdf.exists() and old.get("druckvorlage_sha256") == digest:
+        print(f"  Druck-PDF ist aktuell (QR-Codes → {base_url})")
+        return pdf
+
+    if force:
+        reason = "Neuerzeugung angefordert"
+    elif not pdf.exists():
+        reason = "kein PDF vorhanden"
+    elif old.get("base_url") != base_url:
+        reason = f"Basis-URL geändert: {old.get('base_url')} → {base_url}"
+    else:
+        reason = "Karteninhalte oder Layout geändert"
+    print(f"  Druck-PDF wird neu erzeugt ({reason}) …")
+
+    html_file = TMP / "print.html"
+    write(html_file, print_html)
+    try:
+        import pdf as pdfmod
+        DRUCK.mkdir(exist_ok=True)
+        pdfmod.html_to_pdf(html_file, pdf)
+    except Exception as exc:  # Playwright fehlt oder kein Browser
+        raise SystemExit(
+            f"\nFEHLER: Das Druck-PDF muss neu erzeugt werden ({reason}),\n"
+            f"aber hier steht kein Browser zur Verfügung: {exc}\n\n"
+            "So geht's lokal:\n"
+            "  pip install -r requirements-dev.txt\n"
+            "  python -m playwright install chromium\n"
+            "  python build.py\n"
+            "Danach den Ordner druck/ committen und pushen.\n"
+        )
+    write(FINGERPRINT, json.dumps({"base_url": base_url, "druckvorlage_sha256": digest}, indent=2) + "\n")
+    print(f"  Druck-PDF neu erzeugt: {pdf.relative_to(ROOT)}")
+    return pdf
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--pdf-neu", action="store_true", help="Druck-PDF auf jeden Fall neu erzeugen")
+    args = ap.parse_args()
+
+    base_url = config.base_url()
+    print(f"Basis-URL: {base_url}")
+
+    if DIST.exists():
+        shutil.rmtree(DIST)
+    DIST.mkdir()
+
+    # Öffentlicher Spielerbereich
+    write(DIST / "index.html", build_page.build(base_url))
+
+    # Lehrkraft-Bereich (nur hinter Cloudflare Access!)
+    plans = build_plans.build()
+    for key, name in PLAN_FILES.items():
+        write(DIST / TEACHER / name, plans[key])
+    print_html, _pages = build_print.build(base_url, plans)
+    pdf = ensure_pdf(print_html, base_url, args.pdf_neu)
+    shutil.copy2(pdf, DIST / TEACHER / PDF_NAME)
+
+    files = sorted(p.relative_to(DIST).as_posix() for p in DIST.rglob("*") if p.is_file())
+    print(f"Fertig: {len(files)} Dateien in dist/")
+    for f in files:
+        print("  " + f)
+
+
+if __name__ == "__main__":
+    main()

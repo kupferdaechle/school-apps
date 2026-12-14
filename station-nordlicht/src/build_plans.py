@@ -1,3 +1,4 @@
+"""Grundrisse als SVG: Station Nordlicht und Außencamp Kap Frost."""
 INK = '#0b1d2e'
 def room(x, y, w, h, label, sub='', fill='#f4f8fb', fs=13):
     t = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{fill}" stroke="{INK}" stroke-width="2.5"/>'
@@ -99,7 +100,7 @@ b += f'<rect x="480" y="430" width="30" height="20" fill="#ffffff" stroke="{INK}
 b += north(60, 70)
 b += '<g transform="translate(40 500)"><line x1="0" y1="0" x2="100" y2="0" stroke="#0b1d2e" stroke-width="3"/><line x1="0" y1="-5" x2="0" y2="5" stroke="#0b1d2e" stroke-width="2"/><line x1="100" y1="-5" x2="100" y2="5" stroke="#0b1d2e" stroke-width="2"/><text x="50" y="20" text-anchor="middle" font-size="11">ca. 10 m</text></g>'
 b += '<text x="960" y="530" text-anchor="end" font-size="11" fill="#3a5a72">Labortrakt hellblau · Technik grau · Messrunde gestrichelt</text>'
-open('./plan_nordlicht.svg', 'w').write(svg(b))
+PLAN_NORDLICHT = svg(b)
 
 # ---------- Kap Frost ----------
 k = '<rect x="0" y="0" width="1000" height="560" fill="#eef5f9"/>'
@@ -126,5 +127,9 @@ k += f'<g transform="translate(880 300)"><path d="M0 0 L70 0" stroke="{INK}" str
 k += '<text x="910" y="282" text-anchor="middle" font-size="13" font-weight="700">Station Nordlicht</text><text x="910" y="330" text-anchor="middle" font-size="11" fill="#3a5a72">12 km · im Sturm</text><text x="910" y="345" text-anchor="middle" font-size="11" fill="#3a5a72">nicht erreichbar</text>'
 k += north(60, 70)
 k += '<text x="960" y="530" text-anchor="end" font-size="11" fill="#3a5a72">Kontakt zu Nordlicht nur über Funk: alle 5 Minuten für 1 Minute</text>'
-open('./plan_kapfrost.svg', 'w').write(svg(k))
-print('ok')
+PLAN_KAPFROST = svg(k)
+
+
+def build():
+    """Liefert die beiden Grundrisse als SVG-Text."""
+    return {"nordlicht": PLAN_NORDLICHT, "kapfrost": PLAN_KAPFROST}
