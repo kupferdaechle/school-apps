@@ -15,5 +15,8 @@
 /lehrkraft
   Cache-Control: private, no-store
 
+/lehrkraft/
+  Cache-Control: private, no-store
+
 /lehrkraft/*
   Cache-Control: private, no-store

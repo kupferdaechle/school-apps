@@ -1,6 +1,4 @@
+# Erzeugt von build.py (nicht einchecken; Cloudflare baut selbst)
 dist/
 build/
-.venv/
-__pycache__/
-*.pyc
-.pytest_cache/
+# druck/ wird dagegen eingecheckt: fertiges PDF + Fingerabdruck
