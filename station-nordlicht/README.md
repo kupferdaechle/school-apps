@@ -51,7 +51,8 @@ Cloudflare selbst hat keinen Browser für die PDF-Erzeugung. Passt das eingechec
 **Hinweis:** Das GitHub-Repository ist öffentlich, `LOESUNG.md` und alle Rollen sind dort lesbar. Der Schutz unten gilt nur für die Website. Soll auch der Quelltext geheim bleiben, das Repository auf privat stellen; Cloudflare Pages funktioniert auch damit.
 
 1. Bei <https://dash.cloudflare.com> anmelden (kostenloses Konto).
-2. **Workers & Pages** → **Create application** → unten auf **Get started** bzw. **Continue to Pages** → **Import an existing Git repository**.
+2. **Workers & Pages** → **Create application** → oben den Reiter **Pages** wählen → **Import an existing Git repository**.
+   Achtung: Ohne den Reiter „Pages“ legt Cloudflare einen *Worker* an. Dessen Build endet mit `npx wrangler deploy` und dem Fehler „Could not detect a directory containing static files“. So einen Worker unter **Workers & Pages** → Worker auswählen → **Settings** → ganz unten löschen und neu mit dem Reiter **Pages** anfangen.
 3. **GitHub** wählen, Cloudflare den Zugriff auf `kupferdaechle/school-apps` erlauben (es reicht, nur dieses Repository freizugeben), Repository wählen → **Begin setup**.
 4. **Set up builds and deployments**:
    - **Project name:** `station-nordlicht` (daraus wird die Adresse `station-nordlicht.pages.dev`)
