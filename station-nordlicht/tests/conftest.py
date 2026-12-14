@@ -1,4 +1,4 @@
-"""Gemeinsame Test-Hilfen: frischer Build, lokaler Server wie Cloudflare Pages, Browser."""
+"""Gemeinsame Test-Hilfen: frischer Build, lokaler Server wie Cloudflare, Browser."""
 import functools
 import http.server
 import subprocess

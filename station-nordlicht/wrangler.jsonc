@@ -1,0 +1,16 @@
+// Cloudflare Workers: liefert dist/ als statische Website aus (kein eigener Code).
+// Gebaut wird vorher mit `python build.py` (Build command in Workers Builds),
+// hochgeladen mit `npx wrangler deploy` (Deploy command).
+{
+	// Muss genau dem Namen des Workers im Cloudflare-Dashboard entsprechen.
+	"name": "station-nordlicht",
+	"compatibility_date": "2026-12-01",
+	"assets": {
+		"directory": "./dist"
+	},
+	// Hauptadresse station-nordlicht.<konto>.workers.dev einschalten.
+	"workers_dev": true,
+	// Keine Vorschau-/Versions-Adressen: Dort läge sonst ein zweiter,
+	// ungeschützter Lehrkraft-Bereich.
+	"preview_urls": false
+}

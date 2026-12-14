@@ -16,3 +16,6 @@ venv/
 # Lokale Geheimnisse nie einchecken
 .env
 .env.*
+
+# Cloudflare Wrangler (lokale Zwischendateien)
+.wrangler/

@@ -1,4 +1,4 @@
-# Cloudflare-Pages-Header (wird von build.py nach dist/_headers kopiert)
+# Cloudflare-Header für die statischen Dateien (build.py kopiert sie nach dist/_headers)
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -13,9 +13,6 @@
   Cache-Control: public, max-age=31536000
 
 /lehrkraft
-  Cache-Control: private, no-store
-
-/lehrkraft/
   Cache-Control: private, no-store
 
 /lehrkraft/*

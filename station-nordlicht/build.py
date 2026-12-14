@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Baut die komplette Website nach dist/.
 
-    python build.py            normaler Build (auch auf Cloudflare Pages)
+    python build.py            normaler Build (auch auf Cloudflare)
     python build.py --pdf-neu  Druck-PDF auf jeden Fall neu erzeugen
 
 Das Druck-PDF braucht einen Browser (Playwright/Chromium). Deshalb liegt das
