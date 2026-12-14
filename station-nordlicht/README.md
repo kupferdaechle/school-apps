@@ -57,10 +57,10 @@ Cloudflare selbst hat keinen Browser für die PDF-Erzeugung. Passt das eingechec
    - **Project name:** `station-nordlicht` (daraus wird die Adresse `station-nordlicht.pages.dev`)
    - **Production branch:** `main` (der Branch muss auf GitHub schon existieren)
    - **Framework preset:** None
-   - **Build command:** `pip install -r requirements.txt && python build.py`
+   - **Build command:** `python -m pip install -r requirements.txt && python build.py`
    - **Build output directory:** `dist`
    - **Root directory (advanced) → Path:** `station-nordlicht`
-   - Umgebungsvariablen: keine nötig (Python-Version kommt aus `.python-version`; falls nötig `PYTHON_VERSION` = `3.13`)
+   - Umgebungsvariablen: keine nötig (Python 3.13.3 kommt aus `.python-version`; getestet auch mit 3.11.5)
 5. **Save and Deploy**. Im Build-Log sollte stehen: `Druck-PDF ist aktuell (QR-Codes → https://station-nordlicht.pages.dev/)`.
 6. **Adresse prüfen:** Ist der Name schon vergeben, hängt Cloudflare etwas an (z. B. `station-nordlicht-abc.pages.dev`). Dann die Basis-URL wie oben ändern, PDF neu erzeugen, pushen.
 7. Empfohlen für das Monorepo: **Settings → Builds → Build watch paths**, Include: `station-nordlicht/*`. Dann baut Cloudflare nur, wenn sich dieses Spiel ändert.
