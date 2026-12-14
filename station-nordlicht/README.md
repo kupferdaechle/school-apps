@@ -68,7 +68,7 @@ Cloudflare selbst hat keinen Browser für die PDF-Erzeugung. Passt das eingechec
 
 ## Lehrkraft-Bereich mit Cloudflare Access schützen
 
-Cloudflare Access (Teil von „Zero Trust“, kostenlos bis 50 Personen) zeigt vor `/lehrkraft/` eine Anmeldung: Man gibt die E-Mail-Adresse ein und bekommt einen Code. Nur freigegebene Adressen kommen hinein. Beim ersten Öffnen von Zero Trust wählt man einen Team-Namen und den **Zero Trust Free plan**. Cloudflare verlangt dabei auch für den kostenlosen Plan Zahlungsangaben (laut Cloudflare-Doku wird nichts abgebucht).
+Cloudflare Access (Teil von „Zero Trust“, kostenlos bis 50 Personen) zeigt vor `/lehrkraft/` eine Anmeldung. Nur freigegebene Personen kommen hinein. Neue Zero-Trust-Konten melden standardmäßig mit dem eigenen Cloudflare-Konto an; die Anmeldung per Code an die E-Mail-Adresse (One-time PIN) muss man erst hinzufügen (Schritt 5). Beim ersten Öffnen von Zero Trust wählt man einen Team-Namen und den **Zero Trust Free plan**. Cloudflare verlangt dabei auch für den kostenlosen Plan Zahlungsangaben (laut Cloudflare-Doku wird nichts abgebucht).
 
 Die Schritte folgen der Cloudflare-Anleitung „Enable Access on your *.pages.dev domain“ (Pages → Known issues):
 
@@ -83,7 +83,8 @@ Die Schritte folgen der Cloudflare-Anleitung „Enable Access on your *.pages.de
    Jetzt ist `station-nordlicht.pages.dev/lehrkraft` mit allem darunter geschützt, die Spielseite bleibt öffentlich.
 4. Zurück zum Pages-Projekt → **Settings** → **General** → **Enable access policy** noch einmal auswählen. Damit sind auch die Vorschau-Adressen wieder geschützt (dort liegt ebenfalls ein `/lehrkraft/`!).
    Unter Zero Trust → Access controls → Applications müssen jetzt **zwei** Anwendungen stehen: eine für `station-nordlicht.pages.dev/lehrkraft` und eine für `*.station-nordlicht.pages.dev`.
-5. In **beiden** Anwendungen unter **Policies** prüfen: Aktion **Allow**, Regel **Include → Emails** mit deiner Adresse (weitere Kolleg:innen bei Bedarf dazu). Als Anmeldemethode genügt **One-time PIN** (Code per E-Mail).
+5. In **beiden** Anwendungen unter **Policies** prüfen: Aktion **Allow**, Regel **Include → Emails** mit deiner Adresse (weitere Kolleg:innen bei Bedarf dazu).
+   Anmeldemethode: Für dich allein reicht die voreingestellte Anmeldung mit dem Cloudflare-Konto. Sollen Kolleg:innen ohne Cloudflare-Konto hinein, einmal Zero Trust → **Integrations** → **Identity providers** → **Add new identity provider** → **One-time PIN** hinzufügen und in beiden Anwendungen unter **Login methods** anhaken. Dann bekommt man den Code per E-Mail.
 6. Optional: Wer keine Vorschau-Adressen braucht, schaltet sie ganz ab: **Settings → Builds → Branch control → Preview branches: None**.
 
 ### Kontrolle (in einem privaten Browserfenster, nicht angemeldet)
