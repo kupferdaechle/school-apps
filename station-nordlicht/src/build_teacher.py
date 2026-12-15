@@ -14,8 +14,11 @@ import re
 import qrcode
 import qrcode.image.svg
 
+import build_plans
+import laufwege
 from data import ROLES
 from build_page import ERSATZ, FAVICON, SCHLUSS
+from orte import RAEUME
 
 DAUER = 90
 SERVER_MIN = 35  # ARGUS freischalten (Knopf oben im Lehrkraft-Bereich)
@@ -223,6 +226,40 @@ def empfaenger():
     return out
 
 
+def loesung_laufwege(loesung_md):
+    """Zeilen der Tabelle „Laufwege“ aus LOESUNG.md als [von, bis, text] (Zeitpunkt: von = bis)."""
+    out, drin = [], False
+    for line in loesung_md.splitlines():
+        if line.startswith("## "):
+            drin = line.strip() == "## Laufwege"
+            continue
+        m = re.match(r"^\|\s*(\d\d:\d\d)(?:–(\d\d:\d\d))?\s*\|\s*(.+?)\s*\|\s*$", line)
+        if drin and m:
+            out.append([m.group(1), m.group(2) or m.group(1), m.group(3)])
+    return out
+
+
+def zeitschieber(loesung_md):
+    """Daten für den Zeitschieber (laufwege.py) und die beiden Pläne."""
+    personen = [dict(id="vahl", name=laufwege.VAHL["name"], kurz="Va", station=laufwege.VAHL["station"],
+                     wege=laufwege.LAUFWEGE["vahl"])]
+    for r in ROLES:
+        nach = r["name"].split()[-1]
+        personen.append(dict(id=str(r["n"]), name=r["name"], kurz=nach[:2], station=r["station"],
+                             wege=laufwege.LAUFWEGE[r["n"]]))
+    kurz = [p["kurz"] for p in personen]
+    assert len(set(kurz)) == len(kurz), "Kürzel doppelt"
+    for p in personen:
+        p["wege"] = [[von, bis, raum, nahe, sicher] for von, bis, raum, nahe, sicher, _q in p["wege"]]
+    daten = dict(von=laufwege.VON, bis=laufwege.BIS, riegel=laufwege.RIEGEL, momente=laufwege.MOMENTE,
+                 personen=personen, raeume={k: v["name"] for k, v in RAEUME.items()},
+                 ereignisse=loesung_laufwege(loesung_md))
+    plans = build_plans.build()
+    svg = {k: plans[k].replace("<svg ", f'<svg role="img" aria-label="Zeitschieber {t}" ', 1)
+           for k, t in (("nordlicht", "Station Nordlicht"), ("kapfrost", "Kap Frost"))}
+    return daten, svg
+
+
 def build(base_url, loesung_md, pages_info, pdf_name, pdf_kb, plan_files, qr_zip, qr_csv):
     ablauf_rows = "".join(
         f"<tr><td class='nw'>{a}–{b}</td><td><b>{esc(t)}</b><br>{esc(d)}"
@@ -230,6 +267,7 @@ def build(base_url, loesung_md, pages_info, pdf_name, pdf_kb, plan_files, qr_zip
         + "</td></tr>"
         for a, b, t, d in ABLAUF)
     t10, t17, reihen = verteilung(pages_info)
+    zs_daten, zs_svg = zeitschieber(loesung_md)
     plan = dict(dauer=DAUER, server=SERVER_MIN, funk=FUNK,
                 phasen=[dict(von=a, bis=b, titel=t) for a, b, t, _ in ABLAUF])
     plans_html = "".join(
@@ -257,6 +295,9 @@ def build(base_url, loesung_md, pages_info, pdf_name, pdf_kb, plan_files, qr_zip
         "%%ERSATZ_U%%": next(c for c, v in ERSATZ.items() if v == "u"),
         "%%ERSATZ_V%%": next(c for c, v in ERSATZ.items() if v == "v"),
         "%%SCHLUSS%%": esc(SCHLUSS),
+        "%%ZS_JSON%%": json.dumps(zs_daten, ensure_ascii=False).replace("</", "<\\/"),
+        "%%ZS_N%%": zs_svg["nordlicht"],
+        "%%ZS_K%%": zs_svg["kapfrost"],
         "%%NAMEN%%": json.dumps({str(r["n"]): f'{num(r)} · {r["name"]}' for r in ROLES}, ensure_ascii=False),
     }
     out = TEMPLATE
@@ -357,6 +398,34 @@ small{color:var(--mute)}
 .mlist p{margin:2px 0 0;white-space:pre-line}
 .mlist button{flex:none;background:#e3eef5;border:0;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit;min-height:36px}
 .ersatz code{font-size:18px;background:#e3eef5;padding:1px 6px;border-radius:4px}
+/* Zeitschieber */
+.zs{border:2px solid var(--ink);border-radius:12px;padding:16px;margin:0 0 18px;background:#fff}
+.zs:fullscreen{overflow:auto;padding:3vh 3vw;border:0;border-radius:0}
+.zs-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.zs-uhr{font:500 clamp(40px,7vw,64px)/1 "IBM Plex Mono",monospace;min-width:4.2ch}
+.zs-seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.zs-seg button{border:0;background:#fff;font:inherit;font-weight:600;padding:8px 12px;cursor:pointer;min-height:44px}
+.zs-seg button[aria-pressed="true"]{background:var(--dark);color:#fff}
+#zs-r{width:100%;margin:16px 0 4px;accent-color:#c4501e;height:28px}
+.zs-mom{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
+.zs-mom button{border:1px solid var(--line);background:#f4f8fb;border-radius:999px;padding:4px 12px;font:inherit;font-size:15px;cursor:pointer;min-height:36px}
+.zs-mom button.riegel{background:#c4501e;color:#fff;border-color:#c4501e;font-weight:600}
+.zs-mom button[aria-current="true"]{outline:3px solid var(--ink);outline-offset:1px}
+.zs-plan svg{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:8px}
+.zs .pt{transition:transform .6s ease}
+.zs .pt circle{fill:#0b1d2e;stroke:#fff;stroke-width:2}
+.zs .pt text{fill:#fff;font:600 13px Barlow,sans-serif;text-anchor:middle;pointer-events:none}
+.zs .pt.vahl circle{fill:#fff;stroke:#0b1d2e;stroke-width:3}.zs .pt.vahl text{fill:#0b1d2e}
+.zs .pt.ana circle{fill:#c4501e}
+.zs .pt.vage{opacity:.45}.zs .pt.vage circle{stroke-dasharray:4 3}
+.zs .zs-riegel rect{fill:#c4501e;stroke:#fff;stroke-width:1.5}.zs .zs-riegel text{fill:#fff;font:700 12px Barlow,sans-serif;text-anchor:middle}
+.zs-was{min-height:3.2em;margin:12px 0 8px;font-size:18px}
+.zs-was p{margin:.2em 0}.zs-was b{font-family:"IBM Plex Mono",monospace;font-weight:500;margin-right:6px}
+.zs-wer{columns:2 260px;column-gap:24px;font-size:15px;margin:0;padding:0;list-style:none}
+.zs-wer li{break-inside:avoid;padding:2px 0}
+.zs-wer .k{display:inline-block;min-width:2.2em;font-weight:600}
+.zs-wer .vage{color:var(--mute);font-style:italic}
+@media (prefers-reduced-motion:reduce){.zs .pt{transition:none}}
 @media print{nav,#uhr,.btn{display:none}section{break-inside:avoid;border:0;padding:0}body{background:#fff}}
 </style></head><body>
 <header class="top"><div class="w"><span class="lock">Nur für Lehrkräfte</span>
@@ -453,6 +522,22 @@ small{color:var(--mute)}
 </div></section>
 
 <section id="loesung"><h2>Lösung</h2>
+<div class="zs" id="zs">
+<h3 style="margin-top:0">Zeitschieber: Wer war wann wo?</h3>
+<div class="zs-top">
+<output class="zs-uhr" id="zs-uhr" for="zs-r">22:20</output>
+<button class="btn" id="zs-play" type="button">▶ Abspielen</button>
+<div class="zs-seg" role="group" aria-label="Plan wählen"><button type="button" data-zp="nordlicht" aria-pressed="true">Station Nordlicht</button><button type="button" data-zp="kapfrost" aria-pressed="false">Kap Frost</button></div>
+<button class="btn alt" id="zs-full" type="button">Vollbild</button>
+</div>
+<input type="range" id="zs-r" min="0" max="50" step="1" value="0" aria-label="Uhrzeit, 22:20 bis 23:10">
+<div class="zs-mom" id="zs-mom"></div>
+<div class="zs-plan" id="zs-p-nordlicht">%%ZS_N%%</div>
+<div class="zs-plan" id="zs-p-kapfrost" hidden>%%ZS_K%%</div>
+<div class="zs-was" id="zs-was" aria-live="polite"></div>
+<ul class="zs-wer" id="zs-wer"></ul>
+<p><small>Punkte = Kürzel der Personen, weiß = Vahl, orange = Ana Ruiz. Blasse Punkte sind erschlossen: Der Text nennt nur die Zeit davor und danach. Wer keinen belegten Ort hat, steht unten als „ohne Ortsangabe“. Pfeiltasten: eine Minute vor oder zurück.</small></p>
+</div>
 %%LOESUNG%%
 </section>
 
@@ -572,6 +657,75 @@ $("kf").onchange=e=>{s.kf=e.target.checked;save();tick()};
 $("snd").onchange=e=>{s.snd=e.target.checked;save()};
 $("full").onclick=()=>{const u=$("uhr");document.fullscreenElement?document.exitFullscreen():u.requestFullscreen&&u.requestFullscreen()};
 tick();setInterval(tick,250);
+})();
+// Zeitschieber: Personen als Punkte auf dem Plan (Daten: src/laufwege.py)
+(()=>{
+const Z=%%ZS_JSON%%,$=id=>document.getElementById(id),NS="http://www.w3.org/2000/svg";
+const mi=t=>{const[h,m]=t.split(":").map(Number);return h*60+m},hm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+const VON=mi(Z.von),BIS=mi(Z.bis),PLAN={Nordlicht:"nordlicht","Kap Frost":"kapfrost"};
+let plan="nordlicht",lauf=null;const boxen={};
+const r=$("zs-r");r.max=BIS-VON;
+function box(id){if(!boxen[id]){const el=document.querySelector(`#zs-p-${plan} [data-raum="${id}"]`);if(!el)return null;const r=el.getBBox(),b={x:r.x,y:r.y,w:r.width,h:r.height};anker(b,id);boxen[id]=b}return boxen[id]}
+// Zimmer: Punkte dorthin, wo sie am wenigsten Beschriftung verdecken (lieber mittig und unten)
+function anker(b,id){const cx=b.x+b.w/2;b.ax=cx;b.ay=b.y+b.h/2;b.flur=id.startsWith("flur")||b.h<70;if(b.flur)return;
+ const txt=[...document.querySelectorAll(`#zs-p-${plan} svg text`)].filter(e=>!e.closest(".zs-ov")).map(e=>{const t=e.getBBox();return {x:t.x,y:t.y+2,width:t.width,height:Math.max(0,t.height-4)}});  // ohne Zeilenabstand
+ const deckt=(x,y)=>txt.reduce((s,t)=>s+Math.max(0,Math.min(t.x+t.width,x+13)-Math.max(t.x,x-13))*Math.max(0,Math.min(t.y+t.height,y+13)-Math.max(t.y,y-13)),0);
+ let best=Infinity;
+ for(let y=b.y+b.h-14;y>=b.y+14;y-=2)for(const x of [cx,b.x+15,b.x+b.w-15]){const d=deckt(x,y)+(x===cx?0:15)+(b.y+b.h-14-y)/100;if(d<best){best=d;b.ax=x;b.ay=y}}}
+const wo=(p,t)=>p.wege.find(w=>mi(w[0])<=t&&t<mi(w[1]));
+function zeichne(){
+ const t=VON+Number(r.value);$("zs-uhr").textContent=hm(t);
+ const svg=document.querySelector(`#zs-p-${plan} svg`);
+ let ov=svg.querySelector(".zs-ov");if(!ov){ov=document.createElementNS(NS,"g");ov.setAttribute("class","zs-ov");svg.appendChild(ov)}
+ // Riegel ab 22:41
+ let rg=ov.querySelector(".zs-riegel");const kk=plan==="nordlicht"&&box("kuehlkammer");
+ if(kk&&!rg){rg=document.createElementNS(NS,"g");rg.setAttribute("class","zs-riegel");
+  const fl=box("flur-labor"),cx=kk.x+kk.w/2,py=fl?fl.y+fl.h+14:kk.y+kk.h+54;
+  rg.innerHTML=`<rect class="bar" x="${cx-18}" y="${kk.y+kk.h-4}" width="36" height="11" rx="2"/><rect class="pill" x="${cx-38}" y="${py-11}" width="76" height="22" rx="11"/><text x="${cx}" y="${py+4.5}">▲ Riegel zu</text>`;ov.insertBefore(rg,ov.firstChild)}
+ if(rg)rg.style.display=t>=mi(Z.riegel)?"":"none";
+ // Punkte: gleiche Stelle → nebeneinander (Flure) oder untereinander (Zimmer)
+ const stellen={},liste=[];
+ Z.personen.forEach(p=>{
+  const w=wo(p,t),hier=PLAN[p.station]===plan;
+  liste.push([p,w]);if(!w||!hier)return;
+  const b=box(w[2]);if(!b)return;
+  let x=b.ax,y=b.ay;
+  if(w[3]){const n=box(w[3]);if(n){const m=16;x=Math.min(Math.max(n.x+n.w/2,b.x+m),b.x+b.w-m);y=Math.min(Math.max(n.y+n.h/2,b.y+m),b.y+b.h-m)}}
+  const key=Math.round(x)+","+Math.round(y);(stellen[key]=stellen[key]||{b,x,y,ps:[]}).ps.push([p,w]);
+ });
+ const da=new Set();
+ Object.values(stellen).forEach(({b,x,y,ps})=>ps.forEach(([p,w],i)=>{
+  let px=x,py=y;
+  if(b.flur){const s=i?(i%2?1:-1)*Math.ceil(i/2)*27:0;if(b.w>=b.h)px+=s;else py+=s}  // Flur: entlang des Flurs
+  else{const sp=Math.max(1,Math.floor((b.w-2)/27)),zl=Math.floor(i/sp),n=Math.min(sp,ps.length-zl*sp),rw=(n-1)*27;  // Zimmer: Reihen
+   px=Math.min(Math.max(x-rw/2,b.x+13),b.x+b.w-13-rw)+(i%sp)*27;py+=(y>b.y+b.h/2?-1:1)*zl*27}
+  px=Math.min(Math.max(px,b.x+13),b.x+b.w-13);py=Math.min(Math.max(py,b.y+13),b.y+b.h-13);
+  let g=ov.querySelector(`[data-p="${p.id}"]`);
+  if(!g){g=document.createElementNS(NS,"g");g.dataset.p=p.id;g.innerHTML=`<circle r="13"/><text dy="4.5">${p.kurz}</text><title></title>`;ov.appendChild(g)}
+  g.setAttribute("class","pt"+(p.id==="vahl"?" vahl":p.id==="3"?" ana":"")+(w[4]?"":" vage"));
+  g.style.transform=`translate(${px}px,${py}px)`;g.querySelector("title").textContent=`${p.name} · ${Z.raeume[w[2]]}`;g.style.display="";da.add(p.id);
+ }));
+ ov.querySelectorAll(".pt").forEach(g=>{if(!da.has(g.dataset.p))g.style.display="none"});
+ // Was passiert (LOESUNG.md, Laufwege)
+ const ev=Z.ereignisse.filter(e=>mi(e[0])<=t&&t<=mi(e[1]));
+ $("zs-was").innerHTML=ev.length?ev.map(e=>`<p><b>${e[0]===e[1]?e[0]:e[0]+"–"+e[1]}</b>${e[2].replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))}</p>`).join(""):"<p><small>Kein Eintrag in der Lösungstabelle für diese Minute.</small></p>";
+ // Wer ist wo (nur Personen der gewählten Station)
+ $("zs-wer").innerHTML=liste.filter(([p])=>PLAN[p.station]===plan).map(([p,w])=>
+  `<li><span class="k">${p.kurz}</span>${p.name}: ${w?`<span class="${w[4]?"":"vage"}">${Z.raeume[w[2]]}${w[4]?"":" (erschlossen)"}</span>`:'<span class="vage">ohne Ortsangabe</span>'}</li>`).join("");
+ document.querySelectorAll("#zs-mom button").forEach(b=>b.setAttribute("aria-current",String(mi(b.dataset.t)===t)));
+}
+$("zs-mom").innerHTML=Z.momente.map(([t,txt])=>`<button type="button" data-t="${t}" class="${t===Z.riegel?"riegel":""}">${t} ${txt}</button>`).join("");
+$("zs-mom").onclick=e=>{const b=e.target.closest("button");if(b){stopp();r.value=mi(b.dataset.t)-VON;zeichne()}};
+r.oninput=()=>{stopp();zeichne()};
+function stopp(){if(lauf){clearInterval(lauf);lauf=null;$("zs-play").textContent="▶ Abspielen"}}
+$("zs-play").onclick=()=>{if(lauf)return stopp();if(Number(r.value)>=Number(r.max))r.value=0;
+ $("zs-play").textContent="❚❚ Pause";lauf=setInterval(()=>{if(Number(r.value)>=Number(r.max))return stopp();r.value=Number(r.value)+1;zeichne()},1200);zeichne()};
+document.querySelectorAll("[data-zp]").forEach(b=>b.onclick=()=>{plan=b.dataset.zp;
+ document.querySelectorAll("[data-zp]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));
+ for(const k of ["nordlicht","kapfrost"])$("zs-p-"+k).hidden=k!==plan;
+ for(const k in boxen)delete boxen[k];zeichne()});
+$("zs-full").onclick=()=>{const z=$("zs");document.fullscreenElement?document.exitFullscreen():z.requestFullscreen&&z.requestFullscreen()};
+zeichne();
 })();
 </script>
 </body></html>
