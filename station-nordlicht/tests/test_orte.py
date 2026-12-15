@@ -10,15 +10,14 @@ from orte import ABEND_ORTE, ARGUS_ORTE, KAPFROST, NORDLICHT, RAEUME
 PLAENE = build_plans.build()
 STATION_PLAN = {NORDLICHT: "nordlicht", KAPFROST: "kapfrost"}
 
-# Einträge ohne Ortsangabe im Text: Die Lehrkraft entscheidet, ob und wo sie
-# auf dem Plan erscheinen. Ändert sich diese Liste, war das Absicht.
+# Einträge ohne Ortsangabe im Text, die laut Lehrkraft ohne Ort bleiben (die
+# Vorschläge für Okafor 20:35/20:41 und Baumann 22:30 sind übernommen).
+# Ändert sich diese Liste, war das Absicht.
 OHNE_ORT = {
-    (1, 1), (1, 2),  # Okafor 20:35 Treibstoffbericht, 20:41 Mail
     (2, 1),          # Larsen 20:41 Mail
     (8, 1),          # Haller 21:15 Satellitentelefonat
     (10, 1),         # Torres 21:31 Flurkamera aus
     (11, 0),         # Achterberg 22:30 Funkspruch
-    (12, 1),         # Baumann 22:30 Funkspruch
     (13, 0),         # Demir 22:38 Nachricht
     (15, 0),         # Roth 20:30 Treibstoffbericht
 }

@@ -5,7 +5,7 @@ RAEUME     id → Station, Name, Angaben aus dem Plan, Bewohner (Rollennummern).
            "info" enthält nur, was auch auf dem gedruckten Plan steht.
 ABEND_ORTE Rollennummer → eine Liste pro Eintrag in "abend" (data.py), gleiche
            Reihenfolge: die Räume, in denen dieser Eintrag spielt, oder None,
-           wenn der Text keinen Ort nennt (diese Fälle prüft die Lehrkraft).
+           wenn der Text keinen Ort nennt und die Lehrkraft keinen festgelegt hat.
 ARGUS_ORTE Eintrag im ARGUS-Protokoll (Index wie in data.ARGUS) → Räume.
 
 Zuordnungsregeln, wo der Text den Raum nicht wörtlich nennt:
@@ -74,8 +74,8 @@ RAEUME = {
 ABEND_ORTE = {
     1: [  # Okafor
         ["messe"],                         # 19:00 Abendessen
-        None,                              # 20:35 Treibstoffbericht lesen
-        None,                              # 20:41–20:46 Mail an Larsen
+        ["buero-leitung"],                # 20:35 Treibstoffbericht lesen (von der Lehrkraft bestätigt)
+        ["buero-leitung"],                # 20:41–20:46 Mail an Larsen (von der Lehrkraft bestätigt)
         ["buero-vahl"],                    # 22:15–22:22
         ["buero-leitung"],                 # 22:22–22:42 "dein Büro"
         ["kueche"],                        # 22:42–22:48
@@ -166,7 +166,7 @@ ABEND_ORTE = {
     ],
     12: [  # Baumann
         ["kf-funk"],                       # 21:50–22:25 Funkgespräch (Funkerin)
-        None,                              # 22:30–22:33 Vahl funkt Achterberg an
+        ["kf-funk"],                      # 22:30–22:33 Vahl funkt Achterberg an (von der Lehrkraft bestätigt)
         ["kf-wohn1"],                      # 23:30 Bett
     ],
     13: [  # Demir
