@@ -479,7 +479,8 @@ function show(t,ohneScroll){
 function render(){renderLage();renderRolle();renderArgus();renderPersonen();badges();if(st.t==='plan'&&!$('p-plan').hidden)drawPlan()}
 
 function use(raw,start){
- const c=String(raw||'').trim().toLowerCase().replace(/^#/,'').replace(/\s+/g,'-');
+ // Handys machen aus Bindestrichen gern Gedankenstriche (–, —) oder Leerzeichen: alles wird zu "-".
+ const c=String(raw||'').trim().toLowerCase().replace(/^#/,'').replace(/[\s_.‐-―−]+/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'');
  if(!c)return;
  const m=D.codes[c];
  if(!m){err.textContent='Diesen Code gibt es nicht. Prüfe die Schreibweise auf deiner Karte.';show('lage');frage();return}

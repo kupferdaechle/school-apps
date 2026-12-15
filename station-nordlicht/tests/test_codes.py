@@ -66,6 +66,26 @@ def test_eingabefeld_verzeiht_gross_und_leerzeichen(page, server):
     assert page.locator("#rolle h2").inner_text() == "Dr. Maren Okafor"
 
 
+# Handy-Tastaturen ersetzen Bindestriche gern durch Gedankenstriche oder Ähnliches.
+@pytest.mark.parametrize("getippt", [
+    "aurora–frost–anker",   # Halbgeviertstrich (iPhone "Intelligente Interpunktion")
+    "aurora—frost—anker",   # Geviertstrich
+    "aurora‑frost‑anker",   # geschützter Bindestrich
+    "aurora−frost−anker",   # Minuszeichen
+    "aurora--frost-anker",  # doppelt getippt
+    "Aurora_Frost_Anker",
+    "-aurora-frost-anker-",
+])
+def test_eingabefeld_verzeiht_andere_striche(page, server, getippt):
+    page.goto(server)
+    page.click("#t-lage")
+    page.fill("#c", getippt)
+    page.click("#f button")
+    assert page.locator("#e").inner_text() == ""
+    assert page.locator("#rolle h2").inner_text() == "Jonas Brandt"
+    assert page.locator("#server").count() == 1
+
+
 def test_unbekannter_code_meldet_fehler(page, server):
     page.goto(server + "#gibt-es-nicht")
     assert "Diesen Code gibt es nicht" in page.locator("#e").inner_text()
