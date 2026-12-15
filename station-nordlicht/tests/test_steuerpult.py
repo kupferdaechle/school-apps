@@ -1,11 +1,12 @@
-"""Steuerpult im Lehrkraft-Bereich: Funkfenster, Nachrichten, Spielende, Ersatzcode.
-Der Test-Server bildet /api/stand wie src/worker.js nach (conftest.Handler)."""
+"""Steuerpult im Lehrkraft-Bereich: Anzahl, Funkfenster, Nachrichten, Spielende,
+Ersatzcode, Kartenverteilung. Der Test-Server bildet /api/stand wie
+src/worker.js nach (conftest.Handler)."""
 import pytest
 from playwright.sync_api import expect
 
-from build_page import ERSATZ, SCHLUSS
+import besetzung
+from build_page import ERSATZ, SCHLUSS, SCHLUSS_BEOB
 from conftest import Handler, leer
-from data import UPD
 from test_live import api, jetzt_fragen, neu  # noqa: F401  (neu ist eine Fixture)
 
 
@@ -115,7 +116,8 @@ def test_spielende(neu, server):
 
 
 def test_alles_zuruecksetzen(neu, server):
-    for aktion in ({"argus": "u"}, {"funk": True}, {"ende": True}, {"nachricht": {"an": "alle", "text": "Hallo"}}):
+    for aktion in ({"anzahl": 17}, {"argus": True}, {"funk": True}, {"ende": True},
+                   {"nachricht": {"an": "alle", "text": "Hallo"}}):
         api(server, "POST", aktion)
     handy = neu(server + "#gletscher-uhr")
     expect(handy.locator("#lbar .funk")).to_be_visible()
@@ -134,16 +136,24 @@ def test_alles_zuruecksetzen(neu, server):
     expect(handy.locator("#p-argus")).to_contain_text("ARGUS ist offline")
 
 
-@pytest.mark.parametrize("code, variante", sorted(ERSATZ.items()))
-def test_ersatzcode_ohne_netz(neu, server, code, variante):
+def test_ersatzcodes():
+    assert ERSATZ["eisbrecher"] == 17 and ERSATZ["eisbrecher-10"] == 10, "alte Ersatzcodes gelten weiter"
+    assert sorted(v for c, v in ERSATZ.items() if c != "eisbrecher") == list(range(8, 26))
+
+
+@pytest.mark.parametrize("code, anzahl", [("eisbrecher", 17), ("eisbrecher-8", 8), ("eisbrecher-10", 10),
+                                          ("eisbrecher-13", 13), ("eisbrecher-25", 25)])
+def test_ersatzcode_ohne_netz(neu, server, code, anzahl):
     handy = neu(server + "#frost-anker")
     handy.context.set_offline(True)
     handy.click("#t-argus")
     handy.click("#zumcode")
     handy.fill("#c", code.replace("-", " ").upper())
     handy.click("#f button")
-    expect(handy.locator("#server .blk p")).to_have_text(UPD[4][variante])
+    expect(handy.locator("#server .blk p")).to_have_text(besetzung.update_text(4, anzahl))
     assert handy.locator("#rolle h2").inner_text() == "Jonas Brandt"
+    handy.click("#t-personen")
+    assert (handy.locator('[data-person="9"].fehlt').count() == 1) == (anzahl < 9)
     handy.context.set_offline(False)
 
 
@@ -155,10 +165,80 @@ def test_ersatzcode_braucht_erst_die_rolle(neu, server):
     assert handy.locator("#server").count() == 0
 
 
-def test_lehrkraft_zeigt_ersatzcodes(neu, server):
+def test_lehrkraft_zeigt_ersatzcode_zur_anzahl(neu, server):
+    api(server, "POST", {"anzahl": 11})
     lk = lehrkraft(neu, server)
-    text = lk.locator("#k-argus .ersatz").inner_text()
-    assert all(code in text for code in ERSATZ)
+    expect(lk.locator("#ersatz")).to_have_text("eisbrecher-11")
+    expect(lk.locator("#vt-hin")).to_contain_text("eisbrecher-11")
+
+
+def test_anzahl_einstellen(neu, server):
+    lk = lehrkraft(neu, server)
+    lk.evaluate("localStorage.clear()")
+    lk.reload()
+    expect(lk.locator("#anz-st")).to_have_text("Noch keine Anzahl eingestellt.")
+    lk.click("#anz-plus")  # ohne Wahl: Start bei 17
+    expect(lk.locator("#anz")).to_have_value("17")
+    for _ in range(5):
+        lk.click("#anz-minus")
+    expect(lk.locator("#anz-info")).to_have_text("N01–N10, K11–K12 · mit Kap Frost · nicht dabei: K13–K17")
+    for _ in range(7):
+        lk.click("#anz-minus")
+    expect(lk.locator("#anz")).to_have_value("8")  # nicht unter 8
+    expect(lk.locator("#anz-info")).to_contain_text("N01–N08 · ohne Kap Frost · nicht dabei: Dahl, Torres")
+    lk.click("#anz-go")
+    expect(lk.locator("#anz-st")).to_contain_text("Eingestellt: 8 Personen")
+    assert Handler.stand["anzahl"] == 8
+    expect(lk.locator("#anz-go")).to_be_disabled()
+    # Spieluhr und Kartenverteilung folgen
+    expect(lk.locator("#kf")).not_to_be_checked()
+    expect(lk.locator("#vt-n")).to_have_value("8")
+    expect(lk.locator('#vt-bes tr[data-nr="9"]')).to_have_class("aus")
+    expect(lk.locator('#vt-bes tr[data-nr="1"]')).not_to_have_class("aus")
+    expect(lk.locator("#vt-hin")).to_contain_text("Erik Dahl und Mila Torres spielen nicht mit")
+    # Ein zweites Gerät stellt 20 ein: das Pult übernimmt die Zahl
+    api(server, "POST", {"anzahl": 20})
+    expect(lk.locator("#anz")).to_have_value("20", timeout=8000)
+    expect(lk.locator("#kf")).to_be_checked()
+    expect(lk.locator("#vt-mat")).to_contain_text("Beobachtungsbogen")
+    expect(lk.locator('#vt-bes tr[data-nr="20"]')).not_to_have_class("aus")
+    expect(lk.locator('#vt-bes tr[data-nr="21"]')).to_have_class("aus")
+    for _ in range(10):
+        lk.click("#anz-plus")
+    expect(lk.locator("#anz")).to_have_value("25")  # nicht über 25
+    expect(lk.locator("#anz-go")).to_have_text("25 übernehmen")
+
+
+def test_kartenverteilung_zum_durchspielen(neu, server):
+    lk = lehrkraft(neu, server)
+    lk.fill("#vt-n", "12")
+    lk.dispatch_event("#vt-n", "change")
+    expect(lk.locator("#vt-mat")).to_contain_text("Rollenkarten N01–N10, K11–K12")
+    expect(lk.locator("#vt-hin")).to_contain_text("Kap Frost hat nur 2 Rollen")
+    assert Handler.stand["anzahl"] is None, "Durchspielen ändert nichts auf dem Server"
+
+
+def test_beobachtung(neu, server):
+    api(server, "POST", {"anzahl": 19})
+    b2 = neu(server + "#lupen-tundra")   # B2: Tun und Unterlassen, beobachtet Ruiz und Wielicki
+    ruiz = neu(server + "#blau-moewe")
+    lk = lehrkraft(neu, server)
+    expect(b2.locator("#rolle h2")).to_have_text("Beobachtung B2")
+    expect(b2.locator("#rolle .wer li")).to_have_count(2)
+    expect(b2.locator("#warn")).to_have_count(0)
+    lk.select_option("#msg-an", "beobachter")
+    lk.fill("#msg-text", "Bitte auf Zitate achten.")
+    lk.click("#msg-go")
+    for handy in (b2, ruiz):
+        jetzt_fragen(handy)
+    expect(b2.locator("#msgs li p")).to_have_text(["Bitte auf Zitate achten."])
+    expect(ruiz.locator("#msgs")).to_have_count(0)
+    lk.click("#ende-go")
+    jetzt_fragen(b2)
+    expect(b2.locator("#ende p")).to_have_text(SCHLUSS_BEOB)
+    # Eine Karte, die heute nicht gebraucht wird
+    b3 = neu(server + "#waage-krill")
+    expect(b3.locator("#warn")).to_contain_text("erst ab 20 Personen")
 
 
 def test_spieluhr_erinnert_an_funkfenster(neu, server):

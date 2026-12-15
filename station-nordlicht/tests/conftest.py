@@ -36,11 +36,21 @@ def matches(pattern, path):
 
 
 def leer(nr=0):
-    return {"argus": None, "zeit": None, "funk": False, "funkZeit": None, "ende": False, "endeZeit": None,
+    return {"anzahl": None, "argus": False, "zeit": None, "funk": False, "funkZeit": None, "ende": False, "endeZeit": None,
             "nachrichten": [], "nr": nr}
 
 
-ZIEL = re.compile(r"(alle|nordlicht|kapfrost|[1-9][0-9]?)")
+ZIEL = re.compile(r"(alle|nordlicht|kapfrost|beobachter|[1-9]|1[0-9]|2[0-5])")
+
+
+def normal(stand):
+    """Wie normal() in src/worker.js: alter Stand mit argus "u"/"v" wird zu Anzahl + argus true."""
+    s = dict(leer(), **stand)
+    if s["argus"] in ("u", "v"):
+        s["anzahl"] = s["anzahl"] or (17 if s["argus"] == "u" else 10)
+        s["argus"] = True
+    s["argus"] = s["argus"] is True
+    return s
 
 
 def aendern(stand, daten, jetzt):
@@ -49,9 +59,15 @@ def aendern(stand, daten, jetzt):
         raise ValueError("Genau eine Aktion senden")
     (art, wert), = daten.items()
     s = dict(stand, nachrichten=list(stand["nachrichten"]))
-    if art == "argus":
-        if wert not in (None, "u", "v"):
-            raise ValueError('argus muss "u", "v" oder null sein')
+    if art == "anzahl":
+        if not isinstance(wert, int) or isinstance(wert, bool) or not 8 <= wert <= 25:
+            raise ValueError("anzahl muss zwischen 8 und 25 liegen")
+        s["anzahl"] = wert
+    elif art == "argus":
+        if not isinstance(wert, bool):
+            raise ValueError("argus muss true oder false sein")
+        if wert and not s["anzahl"]:
+            raise ValueError("Erst einstellen, wie viele mitspielen")
         s["argus"], s["zeit"] = wert, (jetzt if wert else None)
     elif art in ("funk", "ende"):
         if not isinstance(wert, bool):
@@ -96,7 +112,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.split("?", 1)[0] == "/api/stand":
-            return self._json(200, Handler.stand)
+            return self._json(200, normal(Handler.stand))
         return super().do_GET()
 
     def do_POST(self):
@@ -106,7 +122,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(415, "JSON erwartet")
         try:
             daten = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"null")
-            Handler.stand = aendern(Handler.stand, daten, int(time.time() * 1000))
+            Handler.stand = aendern(normal(Handler.stand), daten, int(time.time() * 1000))
         except ValueError as e:
             return self._json(400, str(e))
         return self._json(200, Handler.stand)

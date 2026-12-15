@@ -1,14 +1,18 @@
 """Druck-HTML für zwei PDFs (pdf.py macht daraus die PDFs):
 
-  build()          Druck-PDF: Rollenkarten mit QR, Namensschilder, Grundrisse,
-                   Ermittlungsbogen
+  build()          Druck-PDF: Rollen- und Beobachtungskarten mit QR, Namensschilder,
+                   Grundrisse, Ermittlungsbogen, Beobachtungsbogen
   build_notfall()  Notfallmappe für Ausfälle von Handy oder Netz: Lagebericht,
-                   alle Rollenblätter im Volltext, ARGUS-Protokoll und die
-                   ARGUS-Update-Zettel beider Varianten
+                   alle Rollenblätter im Volltext, Aussagen fehlender Personen,
+                   Beobachtungsaufträge, ARGUS-Protokoll und die ARGUS-Update-Zettel
+                   für jede Gruppengröße (src/besetzung.py)
 """
 from html import escape
 import qrcode, qrcode.image.svg
-from data import ARGUS, INTRO, ROLES, RULES, UPD
+import besetzung
+from data import (ARGUS, AUSSAGEN, BEOB_AUFTRAG, BEOB_UPD, BEOB_UPD_ZIEL, BEOB_ZIEL, BEOBACHTER, INTRO, ROLES,
+                  RULES, UPD)
+BY_N = {r['n']: r for r in ROLES}
 
 def qr(data):
     img = qrcode.make(data, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=1,
@@ -19,6 +23,24 @@ def qr(data):
 
 def num(r):
     return ('N' if r['station'] == 'Nordlicht' else 'K') + f"{r['n']:02d}"
+
+def ab(nr):
+    """Ab wie vielen Mitspielenden die Karte Nummer nr gebraucht wird."""
+    return max(nr, besetzung.MIN)
+
+# Alle Karten in Ausgabereihenfolge: (Kartennummer, Code, Kopf, Untertitel, Name, Job, Art)
+def karten():
+    out = []
+    for r in ROLES:
+        kf = r['station'] != 'Nordlicht'
+        out.append((num(r), r['code'], 'Station Nordlicht', 'Rollenkarte · verdeckt ziehen, niemandem zeigen',
+                    r['name'], r['job'], 'kf' if kf else '', ab(r['n']),
+                    'Außencamp Kap Frost' if kf else 'Station Nordlicht'))
+    for b in BEOBACHTER:
+        k = besetzung.beob_kurz(b)
+        out.append((k, b['code'], 'Ethik-Beobachtung', 'Beobachtungskarte · spielt keine Figur',
+                    f'Beobachtung {k}', b['thema'], 'beob', b['n'], 'Ethik-Beobachtung'))
+    return out
 
 CSS = """
 @page{size:A4;margin:0}
@@ -42,6 +64,15 @@ body{margin:0;font-family:Inter,'DejaVu Sans',sans-serif;color:#0b1d2e}
 .badge{border:0.3mm dashed #9fb6c8;display:grid;grid-template-columns:9mm 1fr;}
 .badge .bar{background:#07131f}
 .badge.kf .bar{background:#3aa6c9}
+.badge.beob .bar{background:#e0a93a}
+.card.beob{background:#2b2210}
+.bb{margin:5mm 12mm 0;width:273mm;border-collapse:collapse;font-size:3.4mm}
+.bb th,.bb td{border:0.3mm solid #9fb6c8;height:15mm;vertical-align:top;padding:1.5mm 2mm;text-align:left}
+.bb th{background:#07131f;color:#e8f1f7;height:8mm;font-weight:600}
+.bb .wer{width:38mm}
+.bbk{margin:4mm 12mm 0;display:grid;grid-template-columns:1fr 1fr;gap:4mm}
+.bbk div{border:0.3mm solid #9fb6c8;border-radius:2mm;height:24mm;padding:2mm 3mm;font-size:3.3mm;font-weight:600;color:#24506f}
+.bbkopf{margin:3mm 12mm 0;font-size:3.6mm;display:flex;gap:12mm}
 .badge .in{padding:4mm 5mm;display:flex;flex-direction:column;justify-content:center}
 .badge .st{font-size:2.9mm;text-transform:none;color:#3a5a72;margin-bottom:1.5mm;font-weight:600}
 .badge .nm{font-size:6.4mm;font-weight:800;line-height:1.05}
@@ -76,25 +107,25 @@ def build(base_url, plans, fonts=""):
     pages = []
     info = []  # (Art, [Kartennummern]) je Druckseite
 
-    # Rollenkarten
-    for i in range(0, 17, 4):
+    alle = karten()
+
+    # Rollen- und Beobachtungskarten (ab = ab wie vielen Mitspielenden)
+    for i in range(0, len(alle), 4):
         cells = ''
-        for r in ROLES[i:i+4]:
-            cells += f'''<div class="card dark"><p class="k">Station Nordlicht</p><p class="s">Rollenkarte · verdeckt ziehen, niemandem zeigen</p>
-        <div class="qrw">{qr(base_url + '#' + r['code'])}</div>
-        <div class="code">{r['code']}</div><div class="small">Scannen oder Code auf der Spielseite eintippen</div><div class="nr">{num(r)}</div></div>'''
+        for nr, code, kopf, unter, _nm, _jb, art, ab_n, _st in alle[i:i+4]:
+            cells += f'''<div class="card dark {art if art == 'beob' else ''}"><p class="k">{kopf}</p><p class="s">{unter}</p>
+        <div class="qrw">{qr(base_url + '#' + code)}</div>
+        <div class="code">{code}</div><div class="small">Scannen oder Code auf der Spielseite eintippen</div><div class="nr">{nr} · ab {ab_n} Personen</div></div>'''
         pages.append(f'<section class="sheet grid4">{cells}</section>')
-        info.append(('Rollenkarten', [num(r) for r in ROLES[i:i+4]]))
+        info.append(('Rollenkarten', [k[0] for k in alle[i:i+4]]))
 
     # Namensschilder
-    for i in range(0, 17, 10):
+    for i in range(0, len(alle), 10):
         cells = ''
-        for r in ROLES[i:i+10]:
-            kf = r['station'] != 'Nordlicht'
-            st = 'Außencamp Kap Frost' if kf else 'Station Nordlicht'
-            cells += f'<div class="badge {"kf" if kf else ""}"><div class="bar"></div><div class="in"><div class="st">{st}</div><div class="nm">{r["name"]}</div><div class="jb">{r["job"]}</div></div></div>'
+        for nr, _c, _k, _u, nm, jb, art, _ab, st in alle[i:i+10]:
+            cells += f'<div class="badge {art}"><div class="bar"></div><div class="in"><div class="st">{st}</div><div class="nm">{escape(nm)}</div><div class="jb">{escape(jb)}</div></div></div>'
         pages.append(f'<section class="sheet grid10">{cells}</section>')
-        info.append(('Namensschilder', [num(r) for r in ROLES[i:i+10]]))
+        info.append(('Namensschilder', [k[0] for k in alle[i:i+10]]))
 
     PLAN_N = plans['nordlicht']
     PLAN_K = plans['kapfrost']
@@ -112,6 +143,16 @@ def build(base_url, plans, fonts=""):
 <table class="eb"><thead><tr><th>Person</th>{head}</tr></thead><tbody>{rows}</tbody></table>
 <p class="leg"><b>Kürzel:</b> Zi = eigenes Zimmer · Me = Messe · Kü = Küche · Fu = Funkraum · Bü = Büro Leitung · Kr = Krankenstation · We = Wetterbüro · Te = Technik · Ge = Generatorraum · La = Labor · BV = Büro Vahl · Ar = Bohrkern-Archiv · LR = Lagerraum · PL = Probenlager · KK = Kühlkammer · HF = hinterer Flur · Dr = draußen · F = Flur</p></section>''')
     info.append(('Ermittlungsbogen (Nordlicht)', []))
+
+    spalten = ['lügt oder verschweigt', 'gibt etwas zu', 'übernimmt Verantwortung', 'schiebt Schuld ab',
+               'Beispiel (Uhrzeit, Zitat)']
+    rows = ''.join('<tr><td class="wer"></td>' + '<td></td>' * len(spalten) + '</tr>' for _ in range(7))
+    pages.append(f'''<section class="sheet plan"><div class="ph"><h1>Beobachtungsbogen: Ethik-Beobachtung</h1>
+<p>Für jede Person, die du beobachtest, eine Zeile. Kreuze an oder notiere kurz, was du siehst und hörst. Vor ARGUS und nach ARGUS mit zwei Farben schreiben.</p></div>
+<div class="bbkopf"><span><b>Beobachtung:</b> B ____</span><span><b>Thema:</b> ________________________________</span><span><b>Name:</b> ______________________</span></div>
+<table class="bb"><thead><tr><th class="wer">Person</th>{''.join(f'<th>{x}</th>' for x in spalten)}</tr></thead><tbody>{rows}</tbody></table>
+<div class="bbk"><div>Nach ARGUS: Was hat sich verändert? Wer hat seine Aussage geändert?</div><div>Für die Diskussion: Mein wichtigstes Beispiel für Verantwortung (oder ihr Fehlen)</div></div></section>''')
+    info.append(('Beobachtungsbogen (Ethik-Beobachtung)', []))
     html = f'<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>{fonts}{CSS}</style></head><body>{"".join(pages)}</body></html>'
     return html, info
 
@@ -155,12 +196,22 @@ ul,ol{margin:0;padding-left:5mm}
 .zettel{display:grid;grid-template-rows:repeat(3,99mm)}
 .z{border-bottom:.3mm dashed #9fb6c8;padding:7mm 16mm 5mm;position:relative;overflow:hidden}
 .z:last-child{border-bottom:0}
+.z.lang{grid-row:span 2}
 .z .kopf{margin-bottom:2.4mm}
 .z h2{font-size:5.6mm}
 .z .job{font-size:3.4mm;margin:0}
 .z h3{margin-top:2.4mm}
 .z .txt{white-space:pre-line}
 .z .ziel{margin-top:2.4mm}
+.tag.beob{background:#e0a93a;color:#2b2210}
+.bogen{display:grid;grid-template-rows:repeat(2,148.5mm)}
+.b{border-bottom:.3mm dashed #9fb6c8;padding:6mm 16mm 4mm;overflow:hidden}
+.b:last-child{border-bottom:0}
+.b h2{font-size:6mm}
+.b h3{margin-top:2mm}
+.b .ziel{margin-top:2.6mm}
+.hinw{margin-top:3mm;color:#3a5a72}
+.schluss.beob{font-weight:400}
 """
 
 
@@ -195,68 +246,109 @@ def _rollenblatt(r):
             f'{_fuss("Rollenblatt " + num(r) + " · niemandem zeigen")}</section>')
 
 
-def _zettel(r, variante):
+def _zeilen(r, text):
+    """Grob geschätzte Zeilen eines Update-Zettels (Text und Ziel)."""
+    return sum(max(1, -(-len(z) // 90)) for z in text.split("\n")) + -(-len(UPD[r["n"]]["ziel"]) // 90)
+
+
+def _lang(r, text):
+    """Lange Zettel (z. B. Haller bei 8 oder 9 Personen) bekommen zwei Drittel einer Seite."""
+    return _zeilen(r, text) > 10
+
+
+def _zettel(r, von, bis, text):
     u = UPD[r["n"]]
-    text = u["u"] if variante == "u" else u.get("v", u["u"])
-    titel = "mit Kap Frost" if variante == "u" else "nur Nordlicht (10 Personen)"
-    return (f'<div class="z">{_kopf("ARGUS-Update · " + titel, num(r), "arg")}'
+    return (f'<div class="z{" lang" if _lang(r, text) else ""}">{_kopf("ARGUS-Update · " + besetzung.spanne(von, bis), num(r), "arg")}'
             f'<h2>{escape(r["name"])}</h2><p class="job">{escape(r["job"])}</p>'
             f'<h3>Neu nur für dich</h3><p class="txt">{escape(text, quote=False)}</p>'
             f'<div class="ziel"><h3>Dein neues Ziel</h3>{_p(u["ziel"])}</div></div>')
 
 
+def _beob(b):
+    k = besetzung.beob_kurz(b)
+    wer = ", ".join(BY_N[n]["name"] for n in b["personen"])
+    fragen = "".join(f"<li>{escape(f, quote=False)}</li>" for f in b["fragen"])
+    return (f'<div class="b">{_kopf("Ethik-Beobachtung · ab " + str(b["n"]) + " Personen", k, "beob")}'
+            f'<h2>Beobachtung {k}: {escape(b["thema"])}</h2>'
+            f'<h3>Dein Auftrag</h3>{_p(BEOB_AUFTRAG + " Du sitzt " + besetzung.beob_platz(b) + ".")}'
+            f'<h3>Wen du beobachtest</h3>{_p(wer)}'
+            f'<h3>Darauf achtest du</h3><ul>{fragen}</ul>'
+            f'<h3>Wenn ARGUS online ist</h3>{_p(BEOB_UPD + " " + BEOB_UPD_ZIEL)}'
+            f'<div class="ziel"><h3>Am Ende</h3>{_p(BEOB_ZIEL)}</div></div>')
+
+
 def build_notfall(fonts=""):
     """Liefert (html, seiten_info) der Notfallmappe."""
-    from build_page import ERSATZ, SCHLUSS  # build_page braucht dieses Modul nicht: kein Kreisimport
-    ersatz = {v: c for c, v in ERSATZ.items()}
+    from build_page import ERSATZ_WORT, SCHLUSS, SCHLUSS_BEOB  # build_page braucht dieses Modul nicht: kein Kreisimport
     nord = [r for r in ROLES if r["station"] == "Nordlicht"]
     kap = [r for r in ROLES if r["station"] != "Nordlicht"]
-    teile = []  # (Art, [Kartennummern], [html je Seite])
+    teile = []  # (Art, Kurztext der Nummern, [(html, [Kartennummern]) je Seite])
 
-    teile.append(("Lagebericht und Spielregeln", [], [
+    teile.append(("Lagebericht und Spielregeln", "", [(
         f'<section class="sheet nf">{_kopf("Zum Vorlesen oder Austeilen", "Lagebericht")}'
         f'<h1>Lagebericht der Leitstelle</h1><p class="lead">{escape(INTRO, quote=False)}</p>'
         f'<h3>Spielregeln</h3><ul>{"".join(f"<li>{escape(x, quote=False)}</li>" for x in RULES)}</ul>'
-        f'{_fuss("Lagebericht")}</section>']))
-    teile.append(("Rollenblätter Station Nordlicht", [num(r) for r in nord], [_rollenblatt(r) for r in nord]))
-    teile.append(("Rollenblätter Kap Frost", [num(r) for r in kap], [_rollenblatt(r) for r in kap]))
+        f'<p class="hinw">Bis 10 Personen gibt es kein Kap Frost und keine Funkfenster.</p>'
+        f'{_fuss("Lagebericht")}</section>', [])]))
+    teile.append(("Rollenblätter Station Nordlicht", "N01–N10", [(_rollenblatt(r), [num(r)]) for r in nord]))
+    teile.append(("Rollenblätter Kap Frost", "K11–K17", [(_rollenblatt(r), [num(r)]) for r in kap]))
+    aus = "".join(f'<div class="box"><h3>{escape(BY_N[nr]["name"])} · {escape(BY_N[nr]["job"])} '
+                  f'(spielt {besetzung.spanne(besetzung.MIN, nr - 1)} nicht mit)</h3>{_p(text)}</div>'
+                  for nr, text in sorted(AUSSAGEN.items()))
+    teile.append(("Aussagen fehlender Personen", "", [(
+        f'<section class="sheet nf">{_kopf("Für alle · nur bei kleinen Gruppen", "Aussagen")}'
+        f'<h1>Aussagen</h1><p class="lead">Diese Personen waren in der Nacht auf der Station, spielen heute aber nicht mit. '
+        f'Ihre Aussage vorlesen oder für alle auslegen.</p>{aus}{_fuss("Aussagen")}</section>', [])]))
+    seiten = []
+    for i in range(0, len(BEOBACHTER), 2):
+        bb = BEOBACHTER[i:i+2]
+        seiten.append((f'<section class="sheet bogen">{"".join(_beob(b) for b in bb)}</section>',
+                       [besetzung.beob_kurz(b) for b in bb]))
+    teile.append(("Beobachtungsaufträge", "B1–B8", seiten))
     log = "".join(f"<tr><td>{escape(t)}</td><td>{escape(x, quote=False)}</td></tr>" for t, x in ARGUS)
-    teile.append(("ARGUS-Protokoll", [], [
+    teile.append(("ARGUS-Protokoll", "", [(
         f'<section class="sheet nf">{_kopf("ARGUS · für alle", "ab Minute 35", "arg")}'
         f'<h1>ARGUS ist wieder online</h1><p class="lead">Protokoll des Stationsservers für die Nacht vom 14. auf den 15. Juni.</p>'
         f'<table class="log">{log}</table><p class="schluss">{escape(SCHLUSS, quote=False)}</p>'
-        f'{_fuss("ARGUS-Protokoll")}</section>']))
-    for variante, rollen, art in (("u", ROLES, "Update-Zettel mit Kap Frost"),
-                                  ("v", nord, "Update-Zettel nur Nordlicht")):
-        seiten = []
-        for i in range(0, len(rollen), 3):
-            seiten.append(f'<section class="sheet zettel">{"".join(_zettel(r, variante) for r in rollen[i:i+3])}</section>')
-        teile.append((art, [num(r) for r in rollen], seiten))
+        f'<p class="schluss beob">Ethik-Beobachtung: {escape(SCHLUSS_BEOB, quote=False)}</p>'
+        f'{_fuss("ARGUS-Protokoll")}</section>', [])]))
+    zettel = [(r, von, bis, text) for r in ROLES for von, bis, text in besetzung.update_varianten(r["n"])]
+    gruppen, platz = [], 3  # je Seite drei Plätze; ein langer Zettel braucht zwei
+    for x in zettel:
+        braucht = 2 if _lang(x[0], x[3]) else 1
+        if platz + braucht > 3:
+            gruppen.append([])
+            platz = 0
+        gruppen[-1].append(x)
+        platz += braucht
+    seiten = [(f'<section class="sheet zettel">{"".join(_zettel(*x) for x in z)}</section>', [num(x[0]) for x in z])
+              for z in gruppen]
+    teile.append(("Update-Zettel", "N01–K17", seiten))
 
     # Deckblatt mit Seitenzahlen (Seite 1 ist das Deckblatt)
     inhalt, seite, info = "", 2, [("Deckblatt", [])]
-    for art, nums, seiten in teile:
+    for art, nr, seiten in teile:
         von, bis = seite, seite + len(seiten) - 1
-        nr = f"{nums[0]}–{nums[-1]}" if nums else ""
         inhalt += f"<tr><td>{art}{' ' + nr if nr else ''}</td><td>S. {von if von == bis else f'{von}–{bis}'}</td></tr>"
-        for k, h in enumerate(seiten):
-            info.append((art, nums[k*3:k*3+3] if art.startswith("Update") else nums[k:k+1] if art.startswith("Rollen") else []))
+        info += [(art, nums) for _h, nums in seiten]
         seite = bis + 1
     deck = (f'<section class="sheet nf">{_kopf("Nur für die Lehrkraft", "Station Nordlicht – Tod im Eis")}'
             f'<h1>Notfallmappe</h1><p class="lead">Falls Handys oder Netz ausfallen, läuft das Spiel hiermit auf Papier weiter. '
-            f'Am besten einmal drucken und zum Spiel mitnehmen.</p>'
-            f'<div class="box"><h3>Ein Handy fällt aus</h3><p>Der Person ihr Rollenblatt geben. Wenn ARGUS online geht: '
-            f'das ARGUS-Protokoll zeigen und ihren Update-Zettel der richtigen Variante geben.</p></div>'
-            f'<div class="box"><h3>Das Netz fällt aus, die Seiten sind schon offen</h3><p>Den Ersatzcode an die Tafel schreiben. '
-            f'Alle tippen ihn unter „Code eingeben“ ein, dann zeigt das Handy ARGUS auch ohne Netz:</p>'
-            f'<ul><li>mit Kap Frost (11–17 Personen): <span class="code">{escape(ersatz["u"])}</span></li>'
-            f'<li>nur Nordlicht (10 Personen): <span class="code">{escape(ersatz["v"])}</span></li></ul></div>'
-            f'<div class="box"><h3>Alles auf Papier</h3><p>Rollenblätter verdeckt austeilen und den Lagebericht vorlesen. '
-            f'Wenn ARGUS online geht: das ARGUS-Protokoll für jede Kleingruppe und die Update-Zettel der richtigen Variante. '
-            f'Mit Kap Frost bekommen alle den Zettel „mit Kap Frost“, auch Nordlicht.</p></div>'
+            f'Am besten einmal drucken und zum Spiel mitnehmen. Sie passt für 8 bis 25 Mitspielende.</p>'
+            f'<div class="box"><h3>Ein Handy fällt aus</h3><p>Der Person ihr Rollenblatt geben (Ethik-Beobachtung: ihren Auftrag). '
+            f'Wenn ARGUS online geht: das ARGUS-Protokoll zeigen und ihren Update-Zettel geben. Jede Rolle hat einen oder mehrere '
+            f'Zettel; oben rechts steht, für welche Gruppengröße er gilt.</p></div>'
+            f'<div class="box"><h3>Das Netz fällt aus, die Seiten sind schon offen</h3><p>Den Ersatzcode an die Tafel schreiben: '
+            f'<span class="code">{escape(ERSATZ_WORT)}-</span> und die Zahl der Mitspielenden, bei 14 Personen also '
+            f'<span class="code">{escape(ERSATZ_WORT)}-14</span>. Alle tippen ihn unter „Code eingeben“ ein, dann zeigt das Handy '
+            f'ARGUS auch ohne Netz.</p></div>'
+            f'<div class="box"><h3>Alles auf Papier</h3><p>Rollenblätter für die Anzahl verdeckt austeilen: N01–N08 immer, '
+            f'dann in Nummernfolge (N09, N10, K11 … K17, ab 18 die Beobachtung B1 … B8). Den Lagebericht vorlesen. '
+            f'Bei 8 oder 9 Personen die Aussagen vorlesen. Wenn ARGUS online geht: das ARGUS-Protokoll für jede Kleingruppe '
+            f'und für jede Rolle den Update-Zettel, der zur Anzahl passt.</p></div>'
             f'<h3>Inhalt</h3><table class="inh">{inhalt}</table>'
             f'{_fuss("Deckblatt")}</section>')
-    pages = [deck] + [h for _a, _n, seiten in teile for h in seiten]
+    pages = [deck] + [h for _a, _n, seiten in teile for h, _nums in seiten]
     assert len(pages) == len(info)
     html = f'<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>{fonts}{NOTFALL_CSS}</style></head><body>{"".join(pages)}</body></html>'
     return html, info

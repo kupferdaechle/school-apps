@@ -6,25 +6,41 @@ Aufbau wie eine App mit Reitern unten:
   Plan      beide Grundrisse, Räume antippbar: Angaben aus dem Plan, Bewohner,
             mit Rolle die eigenen Zeiten in diesem Raum, nach ARGUS auch dessen
             Einträge (orte.py)
-  Personen  alle Personen mit dem, was alle über sie wissen
+  Personen  alle Personen mit dem, was alle über sie wissen; wer heute nicht
+            mitspielt, ist markiert (Nordlicht-Personen mit ihrer Aussage)
   ARGUS     Server-Daten, sobald die Lehrkraft sie freischaltet
 
 Mit Rolle fragt die Seite alle 5 Sekunden den Spielstand ab (src/worker.js,
-/api/stand): ARGUS frei, Funkfenster offen, Spielende, Nachrichten.
+/api/stand): Anzahl der Mitspielenden, ARGUS frei, Funkfenster offen,
+Spielende, Nachrichten. Die Anzahl bestimmt, welche Bausteine die Updates
+haben (src/besetzung.py). Ethik-Beobachter (ab 18) haben eine eigene Ansicht.
 """
 import base64
 import html
 import json
 
 import build_plans
-from data import ARGUS, INTRO, ROLES, RULES, UPD
+import besetzung
+from data import (ARGUS, AUSSAGEN, BEOB_AUFTRAG, BEOB_UPD, BEOB_UPD_ZIEL, BEOB_ZIEL, BEOBACHTER, INTRO, ROLES,
+                  RULES, UPD)
 from orte import ABEND_ORTE, ARGUS_ORTE, RAEUME
 
 # Gemeinsamer Ersatzcode für Handys ohne Netz: Die Lehrkraft zeigt ihn am Beamer,
-# eingetippt schaltet er ARGUS für die bereits geöffnete Rolle frei (Variante u/v).
-ERSATZ = {"eisbrecher": "u", "eisbrecher-10": "v"}
+# eingetippt schaltet er ARGUS für die bereits geöffnete Rolle frei. Die Zahl
+# hinten ist die Anzahl der Mitspielenden (eisbrecher-14); "eisbrecher" allein = 17.
+ERSATZ_WORT = "eisbrecher"
+
+
+def ersatzcode(n):
+    return f"{ERSATZ_WORT}-{besetzung.pruefe(n)}"
+
+
+ERSATZ = {ERSATZ_WORT: 17, **{ersatzcode(n): n for n in range(besetzung.MIN, besetzung.MAX + 1)}}
 # Aufgabe zum Spielende (steht unter ARGUS und erscheint beim Spielende in der Rolle)
 SCHLUSS = "Zum Schluss: Wer trägt Schuld an Vahls Tod, und wie viel? Schreib deine Antwort mit Begründung auf."
+SCHLUSS_BEOB = ("Zum Schluss: Ergänze deinen Beobachtungsbogen. Wer hat Verantwortung übernommen, wer hat sie "
+                "abgeschoben? Bereite zwei Beispiele für die Diskussion vor.")
+FUNK_REGEL = next(i for i, r in enumerate(RULES) if "Funkfenster" in r)  # gilt nur mit Kap Frost
 
 # Selbst gehostete Schriften (statt Google Fonts): offline nutzbar, keine Daten an Dritte.
 FONTS = [  # (Familie, Gewicht, Datei in assets/fonts/)
@@ -58,24 +74,34 @@ PLAN_TITEL = {"nordlicht": "Grundriss Station Nordlicht", "kapfrost": "Grundriss
 
 
 def codes_and_roles():
-    """Alle gültigen Codes (Rolle, aurora-, argus-, Ersatzcode) und die Rollendaten für die Seite."""
+    """Alle gültigen Codes und die Rollendaten für die Seite.
+
+    Codes: [r, Nr] Rolle öffnen · [a, Nr, Anzahl] Rolle mit ARGUS (alte Server-Karten:
+    aurora- = 17, argus- = 10) · [x, Anzahl] Ersatzcode für die geöffnete Rolle.
+    """
     roles = {}
     codes = {}
     for r in ROLES:
         rid = str(r['n'])
+        u = UPD[r['n']]
         roles[rid] = dict(name=r['name'], job=r['job'], st=r['station'], pub=r['public'], vahl=r['vahl'],
                           abend=r['abend'], orte=ABEND_ORTE[r['n']], weiss=r['weiss'], geh=r['geheimnis'],
-                          ziel=r['ziel'])
+                          ziel=r['ziel'], teile=[list(t) for t in u['teile']], uz=u['ziel'])
+        if r['n'] in AUSSAGEN:
+            roles[rid]['aus'] = AUSSAGEN[r['n']]
         word = r['code']
         codes[word] = ['r', rid]
-        u = UPD[r['n']]
-        roles[rid]['u'] = u['u']; roles[rid]['uz'] = u['ziel']
-        codes['aurora-' + word] = ['u', rid]
+        codes['aurora-' + word] = ['a', rid, 17]
         if r['n'] <= 10:
-            roles[rid]['v'] = u.get('v', u['u'])
-            codes['argus-' + word] = ['v', rid]
-    for word, variante in ERSATZ.items():
-        codes[word] = ['x', variante]
+            codes['argus-' + word] = ['a', rid, 10]
+    for b in BEOBACHTER:
+        rid = str(b['n'])
+        roles[rid] = dict(name=f"Beobachtung {besetzung.beob_kurz(b)}", job=b['thema'], st=b['station'], beob=1,
+                          platz=besetzung.beob_platz(b), personen=b['personen'], fragen=b['fragen'],
+                          abend=[], orte=[], teile=[[BEOB_UPD, None, None]], uz=BEOB_UPD_ZIEL, ziel=BEOB_ZIEL)
+        codes[b['code']] = ['r', rid]
+    for word, n in ERSATZ.items():
+        codes[word] = ['x', n]
     return roles, codes
 
 
@@ -100,14 +126,16 @@ def plan_boxes():
 def build(base_url):
     roles, codes = codes_and_roles()
     payload = json.dumps(dict(roles=roles, codes=codes, argus=ARGUS, raeume=RAEUME, argus_orte=ARGUS_ORTE,
-                              schluss=SCHLUSS), ensure_ascii=False)
+                              schluss=SCHLUSS, schlussB=SCHLUSS_BEOB, auftrag=BEOB_AUFTRAG,
+                              kf=besetzung.KAPFROST_AB, roll=besetzung.ROLLEN_MAX), ensure_ascii=False)
     enc = base64.b64encode(payload.encode('utf-8')).decode()[::-1]
     repl = {
         "%%FONT_FACES%%": FONT_FACES,
         "%%FAVICON%%": FAVICON,
         "%%BASE_URL%%": html.escape(base_url),
         "%%INTRO%%": html.escape(INTRO, quote=False),
-        "%%RULES%%": "".join(f"<li>{html.escape(x, quote=False)}</li>" for x in RULES),
+        "%%RULES%%": "".join(f"<li{' data-kf' if i == FUNK_REGEL else ''}>{html.escape(x, quote=False)}</li>"
+                             for i, x in enumerate(RULES)),
         "%%PLANS%%": plan_boxes(),
         "%%TABS%%": tabbar(),
         "%%ENC%%": enc,
@@ -277,6 +305,16 @@ h4.sigc{color:var(--sig)}
 .pc .job{color:var(--ice);margin:2px 0 8px}
 .pc p{margin:0}
 .pc .home{margin-top:10px}
+.pc.fehlt{border-style:dashed;background:transparent}
+.pc.fehlt h4,.pc.fehlt .job{color:var(--mute)}
+.pc .nicht{display:inline-block;margin:0 0 8px;font-size:14px;font-weight:600;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:0 10px}
+.pc .aus{margin-top:10px;border-left:3px solid var(--ice);padding-left:12px}
+.pc .aus h5{margin:0 0 2px;font-size:15px;color:var(--ice)}
+.tag.beob{background:#f2c46b}
+.warn{background:#2a1408;border:2px solid var(--sig);border-radius:12px;padding:14px 16px;margin:0 0 14px}
+.warn h3{color:var(--sig);margin:0 0 4px}
+.fragen{margin:0;padding-left:1.2em}.fragen li{margin:4px 0}
+.wer{list-style:none;margin:0;padding:0;display:grid;gap:4px}.wer small{color:var(--mute)}
 
 /* ARGUS */
 .srv{background:#020a12;border:2px solid var(--sig);border-radius:12px;padding:18px}
@@ -386,23 +424,41 @@ const TABS=['lage','rolle','plan','personen','argus'];
 const PLAN_VON={'Nordlicht':'nordlicht','Kap Frost':'kapfrost'};
 const PIN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg>';
 const err=$('e'),inp=$('c'),RUHIG=matchMedia('(prefers-reduced-motion: reduce)').matches;
-// r Rolle · u ARGUS frei · k Variante (u/v) · live: ARGUS live freigeschaltet (sonst per Code) · sa ARGUS gesehen
+// r Rolle · u ARGUS frei · live: ARGUS live freigeschaltet (sonst per Code) · sa ARGUS gesehen
+// n Anzahl der Mitspielenden (8–25) · nl Anzahl kommt vom Server (sonst aus einem Code)
 // funk Funkfenster offen · ende Spielende · es Spielende gesehen
 // nm Nachrichten an mich · nk höchste bekannte Nummer · ng höchste gelesene Nummer
-const st={r:null,u:null,k:null,live:false,t:'lage',p:null,raum:null,sa:false,funk:false,ende:false,es:false,nm:[],nk:0,ng:0};
+const st={r:null,u:null,n:null,nl:false,live:false,t:'lage',p:null,raum:null,sa:false,funk:false,ende:false,es:false,nm:[],nk:0,ng:0};
 function save(){try{sessionStorage.setItem('nordlicht',JSON.stringify(st))}catch(x){}}
 
 const chips=ids=>ids&&ids.length?'<span class="wo">'+ids.filter(id=>D.raeume[id]).map(id=>
  `<button type="button" class="chip" data-go="${id}">${PIN}${esc(D.raeume[id].name)}</button>`).join('')+'</span>':'';
+// Bausteine des Updates, die bei n Mitspielenden gelten (wie update_text in src/besetzung.py)
+const upd=(R,n)=>R.teile.filter(t=>(t[1]==null||n>=t[1])&&(t[2]==null||n<=t[2])).map(t=>t[0]).join('').trim();
+const dabei=nr=>!st.n||+nr<=st.n;          // spielt diese Nummer heute mit? (unbekannt = ja)
+const beob=()=>!!(st.r&&D.roles[st.r].beob);
+const schluss=()=>beob()?D.schlussB:D.schluss;
 const zeilen=(list,orte)=>list.map((a,i)=>`<li><b>${esc(a[0])}</b><span>${esc(a[1])}${orte?chips(orte[i]):''}</span></li>`).join('');
 
+function renderBeob(R){
+ const wer=R.personen.map(n=>{const P=D.roles[n];return `<li><b>${esc(P.name)}</b> · ${esc(P.job)}${dabei(n)?'':' <small>(spielt heute nicht mit)</small>'}</li>`}).join('');
+ return `<article class="role" id="rolle"><span class="tag beob">Ethik-Beobachtung</span>
+ <h2>${esc(R.name)}</h2><p class="job">${esc(R.job)}</p>
+ <div class="blk"><h3>Dein Auftrag</h3><p>${esc(D.auftrag)} Du sitzt ${esc(R.platz)}.</p></div>
+ <div class="blk"><h3>Wen du beobachtest</h3><ul class="wer">${wer}</ul></div>
+ <div class="blk"><h3>Darauf achtest du</h3><ul class="fragen">${R.fragen.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></div>
+ <div class="goal"><h3>Am Ende</h3><p>${esc(R.ziel)}</p></div></article>
+ <p class="hint">Tipp: Schreib mit, sobald es losgeht. Uhrzeit und wörtliche Zitate helfen in der Diskussion.</p>`;
+}
 function renderRolle(){
  const el=$('rolle-in');
  if(!st.r){el.innerHTML=`<section class="leer"><h2>Noch keine Rolle</h2><p>Scanne den QR-Code auf deiner Rollenkarte oder gib den Code ein.</p>
   <p><button type="button" class="btn" id="zumcode">Code eingeben</button></p>
   <p class="mute">Lagebericht, Plan und Personen kannst du dir schon ansehen.</p></section>`;return}
  const R=D.roles[st.r];
- el.innerHTML=oben()+`<article class="role" id="rolle"><span class="tag ${R.st==='Kap Frost'?'kf':''}">${R.st==='Kap Frost'?'Außencamp Kap Frost':'Station Nordlicht'}</span>
+ const warn=dabei(st.r)?'':`<section class="warn" id="warn"><h3>Diese Karte wird heute nicht gebraucht</h3><p>Heute spielen ${st.n} Personen mit, diese Karte kommt erst ab ${+st.r} Personen dazu. Bitte gib die Karte zurück und sag Bescheid.</p></section>`;
+ if(R.beob){el.innerHTML=warn+oben()+renderBeob(R);return}
+ el.innerHTML=warn+oben()+`<article class="role" id="rolle"><span class="tag ${R.st==='Kap Frost'?'kf':''}">${R.st==='Kap Frost'?'Außencamp Kap Frost':'Station Nordlicht'}</span>
  <h2>${esc(R.name)}</h2><p class="job">${esc(R.job)}</p>
  <div class="blk"><h3>Das wissen alle über dich</h3><p>${esc(R.pub)}</p></div>
  <div class="blk"><h3>Du und Vahl</h3><p>${esc(R.vahl)}</p></div>
@@ -413,11 +469,11 @@ function renderRolle(){
  <p class="hint">Tipp: Lies dir alles in Ruhe durch und präge dir deine Zeiten ein. Den Bildschirm zeigst du niemandem.</p>`;
 }
 
-const AN={alle:'an alle',nordlicht:'an Station Nordlicht',kapfrost:'an Kap Frost'};
+const AN={alle:'an alle',nordlicht:'an Station Nordlicht',kapfrost:'an Kap Frost',beobachter:'an die Beobachtung'};
 const uhr=t=>new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr';
 function oben(){
  let h='';
- if(st.ende)h+=`<section class="endbox" id="ende"><h3>Spielende</h3><p>${esc(D.schluss)}</p></section>`;
+ if(st.ende)h+=`<section class="endbox" id="ende"><h3>Spielende</h3><p>${esc(schluss())}</p></section>`;
  if(st.nm.length)h+=`<section class="msgs" id="msgs"><h3>Nachrichten</h3><ul>`+st.nm.slice().reverse().map(m=>
   `<li class="${m.id>st.ng?'neu':''}"><small>${uhr(m.zeit)} · ${AN[m.an]||'nur an dich'}</small><p>${esc(m.text)}</p></li>`).join('')+'</ul></section>';
  return h;
@@ -427,12 +483,12 @@ function renderArgus(){
  const el=$('argus-in');
  if(!(st.r&&st.u)){el.innerHTML=`<section class="off"><h2>ARGUS ist offline</h2><p>Der Stationsserver ist heute Morgen ausgefallen. Sobald er wieder hochfährt, erscheinen hier seine Daten.</p></section>`
   +(st.r?`<p class="hint">Kein Netz auf deinem Handy? Dann bekommst du einen Code. <button type="button" class="link" id="zumcode">Code eingeben</button></p>`:'');return}
- const R=D.roles[st.r],txt=st.k==='v'?R.v:R.u;
+ const R=D.roles[st.r],txt=upd(R,st.n||17);
  el.innerHTML=`<section class="srv" id="server"><h2>ARGUS ist wieder online</h2>
  <ul class="log">${zeilen(D.argus,D.argus_orte)}</ul>
- <div class="blk"><h3>Neu nur für dich</h3><p>${esc(txt)}</p></div>
- <div class="goal"><h3>Dein neues Ziel</h3><p>${esc(R.uz)}</p></div></section>
- <p class="end">${esc(D.schluss)}</p>`;
+ <div class="blk"><h3>Neu ${R.beob?'für dich':'nur für dich'}</h3><p>${esc(txt)}</p></div>
+ <div class="goal"><h3>${R.beob?'Darauf achtest du jetzt':'Dein neues Ziel'}</h3><p>${esc(R.uz)}</p></div></section>
+ <p class="end">${esc(schluss())}</p>`;
 }
 
 function zuhause(n){return Object.keys(D.raeume).find(id=>D.raeume[id].bewohner.includes(n))}
@@ -440,17 +496,22 @@ function renderPersonen(){
  let h='';
  for(const [s,titel] of [['Nordlicht','Station Nordlicht'],['Kap Frost','Außencamp Kap Frost']]){
   h+=`<h3 class="grp">${titel}</h3>`;
-  if(s==='Kap Frost')h+='<p class="mute">Das Außencamp spielt nur mit, wenn ihr mehr als zehn seid. Je nach Gruppengröße sind nicht alle Rollen besetzt.</p>';
-  h+='<div class="ppl">'+Object.keys(D.roles).filter(k=>D.roles[k].st===s).map(k=>{
-   const P=D.roles[k],home=zuhause(+k),me=k===st.r;
-   return `<article class="pc${me?' me':''}" data-person="${k}"><h4>${esc(P.name)}${me?' <span class="du">du</span>':''}</h4><p class="job">${esc(P.job)}</p>
-    <p>${esc(P.pub)}</p>${home?`<p class="home">${chips([home])}</p>`:''}</article>`}).join('')+'</div>';
+  if(s==='Kap Frost')h+=!st.n?'<p class="mute">Das Außencamp spielt nur mit, wenn ihr mehr als zehn seid. Je nach Gruppengröße sind nicht alle Rollen besetzt.</p>'
+   :st.n<D.kf?'<p class="mute">Heute spielt das Außencamp nicht mit. Es liegt 12 km entfernt; Funkkontakt gibt es keinen.</p>'
+   :`<p class="mute">Heute sind ${Math.min(st.n,D.roll)-D.kf+1} von 7 Rollen im Außencamp besetzt.</p>`;
+  else if(st.n&&st.n<10)h+='<p class="mute">Wer heute nicht mitspielt, war trotzdem auf der Station. Seine Aussage steht auf seiner Karte.</p>';
+  h+='<div class="ppl">'+Object.keys(D.roles).filter(k=>D.roles[k].st===s&&!D.roles[k].beob).map(k=>{
+   const P=D.roles[k],home=zuhause(+k),me=k===st.r,da=dabei(k);
+   return `<article class="pc${me?' me':''}${da?'':' fehlt'}" data-person="${k}"><h4>${esc(P.name)}${me?' <span class="du">du</span>':''}</h4><p class="job">${esc(P.job)}</p>
+    ${da?'':'<p class="nicht">Spielt heute nicht mit</p>'}
+    <p>${esc(P.pub)}</p>${home?`<p class="home">${chips([home])}</p>`:''}${!da&&P.aus?`<div class="aus"><h5>Aussage</h5><p>${esc(P.aus)}</p></div>`:''}</article>`}).join('')+'</div>';
  }
  $('ppl').innerHTML=h;
 }
 
 function renderLage(){
- const a=$('aktiv');
+ const a=$('aktiv'),fr=document.querySelector('[data-kf]');
+ if(fr)fr.hidden=!!(st.n&&st.n<D.kf);
  a.hidden=!st.r;
  if(st.r)a.innerHTML=`Geöffnet: <b>${esc(D.roles[st.r].name)}</b> · <button type="button" class="link" data-tab="rolle">zur Rolle</button>`;
 }
@@ -463,7 +524,7 @@ function badges(){
 function leiste(){
  const b=$('lbar');let h='';
  if(st.r&&st.funk)h+='<p class="funk" id="funk"><b>Funkfenster offen</b>Nordlicht und Kap Frost dürfen jetzt miteinander sprechen.</p>';
- if(st.r&&st.ende)h+='<button type="button" class="ende" data-tab="rolle"><b>Spielende</b>Schreib deine Antwort zur Schuldfrage auf.</button>';
+ if(st.r&&st.ende)h+=`<button type="button" class="ende" data-tab="rolle"><b>Spielende</b>${beob()?'Ergänze deinen Beobachtungsbogen.':'Schreib deine Antwort zur Schuldfrage auf.'}</button>`;
  if(b.innerHTML!==h)b.innerHTML=h;
  document.body.classList.toggle('mitbar',!!h);
  document.body.style.setProperty('--barh',b.offsetHeight+'px');
@@ -493,7 +554,7 @@ function drawPlan(){
  });
  ov.innerHTML=s;
  let leg='';
- if(st.r)leg+='<span><i class="own"></i>deine Einträge</span>';
+ if(st.r&&!beob())leg+='<span><i class="own"></i>deine Einträge</span>';
  if(st.r&&st.u)leg+='<span><i class="arg"></i>ARGUS-Protokoll</span>';
  $('leg').innerHTML=leg||'<span>Tippe auf einen Raum.</span>';
  renderRaum();
@@ -504,11 +565,11 @@ function renderRaum(){
  let h=`<h3>${esc(A.name)}</h3><p class="ort">${A.station==='Kap Frost'?'Außencamp Kap Frost':'Station Nordlicht'}${A.trakt?' · '+esc(A.trakt):''}</p>`;
  if(A.info.length)h+=`<ul class="inf">${A.info.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
  if(A.bewohner.length)h+=`<h4>Wohnt hier</h4><ul class="bew">${A.bewohner.map(n=>{const P=D.roles[n];
-  return `<li><b>${esc(P.name)}</b> · ${esc(P.job)}${String(n)===st.r?' <span class="du">du</span>':''}</li>`}).join('')}</ul>`;
- if(st.r){
+  return `<li><b>${esc(P.name)}</b> · ${esc(P.job)}${String(n)===st.r?' <span class="du">du</span>':''}${dabei(n)?'':' <small class="mute">(spielt heute nicht mit)</small>'}</li>`}).join('')}</ul>`;
+ if(st.r&&!beob()){
   const R=D.roles[st.r],z=R.abend.filter((a,i)=>R.orte[i]&&R.orte[i].includes(id));
   h+='<h4>Deine Einträge hier</h4>'+(z.length?`<ul class="tl">${zeilen(z)}</ul>`:'<p class="mute">Keiner deiner Einträge spielt hier.</p>');
- }else h+='<p class="mute">Mit deiner Rolle siehst du hier auch deine eigenen Zeiten.</p>';
+ }else if(!st.r)h+='<p class="mute">Mit deiner Rolle siehst du hier auch deine eigenen Zeiten.</p>';
  if(st.r&&st.u){const z=D.argus.filter((a,i)=>D.argus_orte[i].includes(id));
   if(z.length)h+=`<h4 class="sigc">ARGUS-Protokoll</h4><ul class="log">${zeilen(z)}</ul>`}
  el.innerHTML=h;
@@ -549,17 +610,17 @@ function use(raw,start){
  if(!m){err.textContent='Diesen Code gibt es nicht. Prüfe die Schreibweise auf deiner Karte.';show('lage');frage();return}
  if(m[0]==='x'){  // gemeinsamer Ersatzcode: schaltet ARGUS für die geöffnete Rolle frei
   if(!st.r){err.textContent='Öffne zuerst deine Rolle mit dem Code auf deiner Karte, dann gib diesen Code ein.';show('lage');return}
-  err.textContent='';const k=m[1]==='v'&&D.roles[st.r].v?'v':'u';
-  if(!st.u||st.k!==k)st.sa=false;
-  st.u=true;st.k=k;st.live=false;save();render();inp.value='';show('argus');frage();return;
+  err.textContent='';const n=st.nl?st.n:m[1];
+  if(!st.u||st.n!==n)st.sa=false;
+  st.u=true;st.n=n;st.live=false;save();render();inp.value='';show('argus');frage();return;
  }
  err.textContent='';
- const vorher=[st.r,st.u,st.k].join();
- if(m[0]==='r'){if(st.r!==m[1]){st.u=null;st.k=null;st.live=false;st.p=null;st.sa=false;st.nm=[]}st.r=m[1]}
- else{if(st.r!==m[1]||!st.u||st.k!==m[0]){st.sa=false;st.p=null}st.r=m[1];st.u=true;st.k=m[0];st.live=false}
+ const vorher=[st.r,st.u,st.n].join();
+ if(m[0]==='r'){if(st.r!==m[1]){st.u=null;st.live=false;st.p=null;st.sa=false;st.nm=[]}st.r=m[1]}
+ else{const n=st.nl?st.n:m[2];if(st.r!==m[1]||!st.u||st.n!==n){st.sa=false;st.p=null}st.r=m[1];st.u=true;st.n=n;st.live=false}
  save();render();inp.value='';
  // Neu laden mit demselben Code in der Adresse: im zuletzt offenen Reiter bleiben
- if(start&&vorher===[st.r,st.u,st.k].join())show(st.t,true);
+ if(start&&vorher===[st.r,st.u,st.n].join())show(st.t,true);
  else show(m[0]==='r'?'rolle':'argus');
  frage();
 }
@@ -569,22 +630,23 @@ function use(raw,start){
 let warte=null;
 function anwenden(s){
  if(!st.r||!s)return;
- const vorher=JSON.stringify([st.u,st.k,st.live,st.funk,st.ende,st.nm]),aufRolle=st.t==='rolle';
+ const vorher=JSON.stringify([st.u,st.n,st.live,st.funk,st.ende,st.nm]),aufRolle=st.t==='rolle';
  let hinweis=null;
+ // Anzahl der Mitspielenden
+ if(Number.isInteger(s.anzahl)){st.n=s.anzahl;st.nl=true}else if(st.nl){st.n=null;st.nl=false}
  // ARGUS
- if(s.argus==='u'||s.argus==='v'){
-  const k=s.argus==='v'&&D.roles[st.r].v?'v':'u';
-  if(!(st.u&&st.live&&st.k===k)){
-   const neu=!st.u;st.u=true;st.k=k;st.live=true;
+ if(s.argus===true){
+  if(!(st.u&&st.live)){
+   const neu=!st.u;st.u=true;st.live=true;
    if(neu){st.sa=st.t==='argus';if(!st.sa)hinweis=['ARGUS ist wieder online','Neue Infos für dich','argus']}
   }
- }else if(st.live){st.u=null;st.k=null;st.live=false;st.sa=false}
+ }else if(st.live){st.u=null;st.live=false;st.sa=false}
  // Funkfenster
  if(s.funk&&!st.funk)summ();
  st.funk=!!s.funk;
  // Nachrichten an alle, an die eigene Station oder an die eigene Rolle
  const gruppe=PLAN_VON[D.roles[st.r].st];
- st.nm=(s.nachrichten||[]).filter(m=>m.an==='alle'||m.an===gruppe||m.an===st.r);
+ st.nm=(s.nachrichten||[]).filter(m=>m.an==='alle'||m.an===gruppe||m.an===st.r||(m.an==='beobachter'&&beob()));
  const neueste=st.nm.reduce((a,m)=>Math.max(a,m.id),0);
  if(neueste>st.nk){
   const m=st.nm.find(x=>x.id===neueste);
@@ -592,9 +654,9 @@ function anwenden(s){
  }
  st.nk=Math.max(st.nk,neueste);
  // Spielende
- if(s.ende&&!st.ende){st.es=false;if(aufRolle)summ();else hinweis=['Spielende','Wer trägt Schuld an Vahls Tod? Schreib deine Antwort auf.','rolle']}
+ if(s.ende&&!st.ende){st.es=false;if(aufRolle)summ();else hinweis=['Spielende',beob()?'Ergänze deinen Beobachtungsbogen.':'Wer trägt Schuld an Vahls Tod? Schreib deine Antwort auf.','rolle']}
  st.ende=!!s.ende;if(!st.ende)st.es=false;
- if(!hinweis&&JSON.stringify([st.u,st.k,st.live,st.funk,st.ende,st.nm])===vorher)return;
+ if(!hinweis&&JSON.stringify([st.u,st.n,st.live,st.funk,st.ende,st.nm])===vorher)return;
  render();
  if(aufRolle){st.ng=st.nk;st.es=st.ende;badges()}  // gerade sichtbar = gelesen (neue bleiben bis zum nächsten Mal fett)
  save();

@@ -1,4 +1,4 @@
-"""Die 17 Rollen-QR-Codes sind fest: Sie werden einmal gedruckt und müssen für
+"""Die 25 QR-Codes (17 Rollen, 8 Ethik-Beobachtungen) sind fest: Sie werden einmal gedruckt und müssen für
 immer auf dieselbe Adresse zeigen. Dieser Test hält Codes und Links fest und
 prüft die Einzeldateien (SVG), die Liste (CSV) und das ZIP im Lehrkraft-Bereich."""
 import csv
@@ -9,7 +9,7 @@ import pytest
 
 import build_qr
 import config
-from data import ROLES
+from data import BEOBACHTER, ROLES
 
 BASIS = "https://station-nordlicht.neilrichter.workers.dev/"
 
@@ -33,6 +33,14 @@ FESTE_CODES = {
     "K15": "fass-polar",
     "K16": "puls-flocke",
     "K17": "kamera-fuchs",
+    "B1": "eulen-blick",
+    "B2": "lupen-tundra",
+    "B3": "waage-krill",
+    "B4": "notiz-pinguin",
+    "B5": "spur-orca",
+    "B6": "fernglas-moos",
+    "B7": "zeugen-lot",
+    "B8": "echo-firn",
 }
 
 
@@ -41,7 +49,7 @@ def test_basis_url_ist_die_gedruckte():
 
 
 def test_rollencodes_sind_unveraendert():
-    assert {build_qr.karte(r): r["code"] for r in ROLES} == FESTE_CODES
+    assert {build_qr.karte(r): r["code"] for r in ROLES + BEOBACHTER} == FESTE_CODES
 
 
 @pytest.fixture(scope="module")
@@ -74,10 +82,16 @@ def test_csv_liste(lehrkraft):
     assert text.startswith("﻿"), "ohne BOM zeigt Excel die Umlaute falsch"
     zeilen = list(csv.DictReader(io.StringIO(text[1:]), delimiter=";"))
     assert [z["Karte"] for z in zeilen] == list(FESTE_CODES)
-    for z, r in zip(zeilen, ROLES):
+    assert len(zeilen) == 25
+    for z, r in zip(zeilen, ROLES + BEOBACHTER):
         assert z["Code"] == FESTE_CODES[z["Karte"]]
         assert z["Link"] == BASIS + "#" + z["Code"]
-        assert (z["Nr"], z["Rolle"], z["Beruf"], z["Station"]) == (str(r["n"]), r["name"], r["job"], r["station"])
+        assert z["Ab Personen"] == str(max(r["n"], 8))
+        if r in ROLES:
+            assert (z["Nr"], z["Rolle"], z["Beruf"], z["Station"]) == (str(r["n"]), r["name"], r["job"], r["station"])
+        else:
+            assert (z["Nr"], z["Rolle"], z["Beruf"], z["Station"]) == (
+                str(r["n"]), "Beobachtung " + z["Karte"], r["thema"], "Ethik-Beobachtung")
 
 
 def test_zip_enthaelt_alle_dateien(lehrkraft):
@@ -98,9 +112,10 @@ def test_lehrkraft_seite_verlinkt_zip_und_liste(lehrkraft):
 def test_qr_link_oeffnet_die_rolle(browser, server, karte):
     """Jeder Link aus den Einzeldateien öffnet auf der Spielseite die richtige Rolle."""
     code = FESTE_CODES[karte]
-    rolle = next(r for r in ROLES if r["code"] == code)
+    rolle = next(r for r in ROLES + BEOBACHTER if r["code"] == code)
+    name = rolle["name"] if rolle in ROLES else "Beobachtung " + karte
     context = browser.new_context()
     page = context.new_page()
     page.goto(server + "#" + code)  # dieselbe Seite, nur lokal statt unter BASIS
-    assert page.locator("#rolle h2").inner_text() == rolle["name"]
+    assert page.locator("#rolle h2").inner_text() == name
     context.close()

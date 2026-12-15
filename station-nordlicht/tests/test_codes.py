@@ -1,31 +1,35 @@
 """Jeder Code aus data.py öffnet auf der Spielseite das Richtige, und die
-17 QR-Codes im Druck-PDF zeigen auf die Rollencodes unter der Basis-URL.
-Die ARGUS-Einzelcodes (aurora-/argus-) bleiben gültig, damit alte Ausdrucke
-weiter funktionieren; gedruckt werden sie nicht mehr."""
+25 QR-Codes im Druck-PDF zeigen auf die Rollen- und Beobachtungscodes unter der
+Basis-URL. Die ARGUS-Einzelcodes alter Server-Karten (aurora- = 17 Personen,
+argus- = 10 Personen) bleiben gültig; gedruckt werden sie nicht mehr."""
 import pytest
 
+import besetzung
 import config
-from data import ROLES, UPD
+from data import BEOB_ZIEL, BEOBACHTER, ROLES, UPD
 
 ROLLE = {r["n"]: r for r in ROLES}
+BEOB = {b["n"]: b for b in BEOBACHTER}
 
 
 def erwartete_codes():
-    """code → (Rollennummer, Art): r = Rolle, u = Update mit Kap Frost, v = Update 10er"""
+    """code → (Nummer, Art, Anzahl): r = Rolle, b = Beobachtung, a = Rolle mit ARGUS für Anzahl"""
     codes = {}
     for r in ROLES:
-        codes[r["code"]] = (r["n"], "r")
-        codes["aurora-" + r["code"]] = (r["n"], "u")
+        codes[r["code"]] = (r["n"], "r", None)
+        codes["aurora-" + r["code"]] = (r["n"], "a", 17)
         if r["station"] == "Nordlicht":
-            codes["argus-" + r["code"]] = (r["n"], "v")
+            codes["argus-" + r["code"]] = (r["n"], "a", 10)
+    for b in BEOBACHTER:
+        codes[b["code"]] = (b["n"], "b", None)
     return codes
 
 
 CODES = erwartete_codes()
 
 
-def test_es_sind_44_codes():
-    assert len(CODES) == 44  # 17 Rollen + 17 aurora- + 10 argus-
+def test_es_sind_52_codes():
+    assert len(CODES) == 52  # 17 Rollen + 8 Beobachtung + 17 aurora- + 10 argus-
 
 
 @pytest.fixture(scope="module")
@@ -39,18 +43,24 @@ def page(browser, server):
 
 def pruefe(page, url, code):
     """Öffnet url (Spielseite mit #code) frisch und prüft Rolle und ggf. Server-Update."""
-    n, art = CODES[code]
-    r, upd = ROLLE[n], UPD[n]
+    n, art, anzahl = CODES[code]
     page.evaluate("sessionStorage.clear()")
     page.goto("about:blank")
     page.goto(url)
     assert page.locator("#e").inner_text() == "", f"{code}: Fehlermeldung statt Rolle"
+    if art == "b":
+        assert page.locator("#rolle h2").inner_text() == f"Beobachtung {besetzung.beob_kurz(BEOB[n])}", code
+        assert page.locator("#rolle .job").inner_text() == BEOB[n]["thema"], code
+        assert page.locator("#rolle .goal p").inner_text() == BEOB_ZIEL, code
+        assert page.locator("#server").count() == 0
+        return
+    r, upd = ROLLE[n], UPD[n]
     assert page.locator("#rolle h2").inner_text() == r["name"], code
     assert page.locator("#rolle .goal p").inner_text() == r["ziel"], code
     if art == "r":
         assert page.locator("#server").count() == 0, f"{code}: Rollencode zeigt schon das Server-Update"
     else:
-        text = upd["u"] if art == "u" else upd.get("v", upd["u"])
+        text = besetzung.update_text(n, anzahl)
         assert page.locator("#server .blk p").inner_text() == text, f"{code}: falsches Server-Update"
         assert page.locator("#server .goal p").inner_text() == upd["ziel"], code
 
@@ -111,8 +121,8 @@ def qr_codes_im_pdf(pdf_path):
 def test_qr_codes_im_druck_pdf(dist, page, server):
     base = config.base_url()
     funde = qr_codes_im_pdf(dist / "lehrkraft" / "Druckmaterial_Station_Nordlicht.pdf")
-    rollen = {c for c, (_n, art) in CODES.items() if art == "r"}
-    assert len(funde) == 17, f"{len(funde)} statt 17 QR-Codes gefunden (nur Rollenkarten, keine Server-Karten mehr)"
+    karten = {c for c, (_n, art, _a) in CODES.items() if art in "rb"}
+    assert len(funde) == 25, f"{len(funde)} statt 25 QR-Codes gefunden (Rollen- und Beobachtungskarten)"
 
     codes = []
     for seite, url, seitentext in funde:
@@ -123,4 +133,4 @@ def test_qr_codes_im_druck_pdf(dist, page, server):
         codes.append(code)
         # Die QR-Adresse auf den lokalen Server umbiegen und dort öffnen
         pruefe(page, server + "#" + code, code)
-    assert sorted(codes) == sorted(rollen), "Nicht jede Rolle hat genau einen QR-Code"
+    assert sorted(codes) == sorted(karten), "Nicht jede Karte hat genau einen QR-Code"

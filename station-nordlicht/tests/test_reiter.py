@@ -1,7 +1,8 @@
 """Spielseite mit Reitern: Lage, Rolle, Plan (Räume antippbar), Personen, ARGUS."""
 import pytest
 
-from data import ARGUS, ROLES, UPD
+import besetzung
+from data import ARGUS, ROLES
 from orte import ABEND_ORTE, ARGUS_ORTE, RAEUME
 
 PLAN = {"Nordlicht": "nordlicht", "Kap Frost": "kapfrost"}
@@ -52,7 +53,7 @@ def test_rollencode_oeffnet_reiter_rolle_und_server_code_reiter_argus(page, serv
     assert page.locator("#rolle h2").inner_text() == "Jonas Brandt"
     page.goto(server + "#argus-frost-anker")
     assert aktiver_reiter(page) == "argus"
-    assert page.locator("#server .blk p").inner_text() == UPD[4]["v"]
+    assert page.locator("#server .blk p").inner_text() == besetzung.update_text(4, 10)
 
 
 def test_neu_laden_bleibt_im_reiter(page, server):

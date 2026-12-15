@@ -14,10 +14,11 @@ import re
 import qrcode
 import qrcode.image.svg
 
+import besetzung
 import build_plans
 import laufwege
-from data import ROLES
-from build_page import ERSATZ, FAVICON, SCHLUSS
+from data import BEOBACHTER, ROLES
+from build_page import ERSATZ_WORT, FAVICON, SCHLUSS, SCHLUSS_BEOB, ersatzcode
 from orte import RAEUME
 
 DAUER = 90
@@ -27,10 +28,12 @@ FUNK = [20, 25, 30, 40, 45, 50, 55]  # Funkfenster: jeweils 1 Minute ab dieser M
 # (von, bis, Phase, Was passiert)
 ABLAUF = [
     (0, 5, "Einstieg",
-     "Nordlicht-Gruppe und Kap-Frost-Gruppe räumlich trennen (im 10er-Spiel entfällt Kap Frost). "
+     "Anzahl im Steuerpult einstellen. Nordlicht-Gruppe und Kap-Frost-Gruppe räumlich trennen "
+     "(bis 10 Personen entfällt Kap Frost; die Ethik-Beobachtung ab 18 setzt sich zu ihrer Gruppe). "
      "Lagebericht der Leitstelle vorlesen (steht auch oben auf der Spielseite) und die Spielregeln kurz erklären."),
     (5, 15, "Rollen ziehen und lesen",
-     "Rollenkarten verdeckt ziehen, QR-Code scannen oder Code eintippen, Namensschild nehmen. "
+     "Rollenkarten für die eingestellte Anzahl verdeckt ziehen (Liste unter Kartenverteilung), "
+     "QR-Code scannen oder Code eintippen, Namensschild nehmen. "
      "Danach die Rollenkarten wieder einsammeln, damit niemand fremde Codes scannt. "
      "Rolle still lesen (ca. 7 Min.), Grundriss und Ermittlungsbogen austeilen."),
     (15, 35, "Runde 1: Befragung",
@@ -45,12 +48,14 @@ ABLAUF = [
      "Mit Kap Frost: Funkfenster in Min. 40, 45, 50 und 55, jeweils 1 Minute (im Steuerpult öffnen und schließen)."),
     (60, 65, "Schuldfrage aufschreiben",
      "Im Steuerpult „Spielende anzeigen“ drücken. Jede Person schreibt in ihrer Rolle auf: "
-     "Wer trägt Schuld an Vahls Tod, wie viel, und warum? (Die Handys zeigen die Aufgabe oben in der Rolle.)"),
+     "Wer trägt Schuld an Vahls Tod, wie viel, und warum? (Die Handys zeigen die Aufgabe oben in der Rolle.) "
+     "Die Ethik-Beobachtung ergänzt ihren Beobachtungsbogen."),
     (65, 75, "Auflösung",
      "Kurze Abstimmung: Wer hat den Riegel vorgeschoben? Dann Auflösung mit dem Abschnitt „Lösung“ "
      "(Tatfenster und Laufwege, am besten mit dem Grundriss am Beamer)."),
     (75, 90, "Freie Diskussion",
-     "Aus der Rolle aussteigen. Mitverantwortung besprechen (siehe Lösung) und die eigenen Schuldzettel vergleichen."),
+     "Aus der Rolle aussteigen. Mitverantwortung besprechen (siehe Lösung) und die eigenen Schuldzettel vergleichen. "
+     "Mit Ethik-Beobachtung: zuerst deren Beobachtungen hören."),
 ]
 
 IMPULSE = [  # Vorschlag für die freie Diskussion
@@ -60,17 +65,30 @@ IMPULSE = [  # Vorschlag für die freie Diskussion
     "Vertuschen, fälschen, löschen, wegsehen: Welche „kleine“ Entscheidung hat am meisten zum Tod beigetragen?",
 ]
 
-# Kap-Frost-Rollen kommen ab der 11. Person in Nummernfolge dazu (K11, K12, … K17).
-# Der Text sagt der Lehrkraft, was die jeweilige Rolle ins Spiel bringt.
-KAPFROST_REIHENFOLGE = [
-    (11, "Vahls letzter Funkspruch aus dem Archiv; wollte Co-Autor werden"),
-    (12, "gelöschte Notrufe 22:47–22:58 und Brandts Funkgespräch; Mitverantwortung"),
-    (13, "hat Anas Nachrichten (22:38 und 23:15), der stärkste Hinweis auf die Täterin"),
-    (14, "erklärt die Technik: Notknopf braucht Stromkreis C; Mitverantwortung (keine mechanische Öffnung)"),
-    (15, "April-Vorfall und Treibstoffbericht „9 Tage“; belastet Okafor"),
-    (16, "Vahls Herzleiden 2021; ergänzt das gefälschte Attest von Sommer"),
-    (17, "Außenkamera: Gestalt am Notausgang, rote Mütze um 22:50, Glimmen um 23:06"),
-]
+# Rollen kommen in Nummernfolge dazu (src/besetzung.py): N01–N08 immer, dann N09,
+# N10, K11 … K17, ab 18 Ethik-Beobachtung. Je Rolle ab Nr. 9: was sie ins Spiel
+# bringt und was passiert, wenn sie fehlt (die Bausteine in data.UPD sorgen dafür).
+BEITRAG = {
+    9: ("sieht Ana um 22:39 mit USB-Stick Richtung Labortrakt; falsche Fährte (Geld, Zigaretten)",
+        "Seine Aussage steht für alle unter „Personen“; den Treibstoffbericht bekommt Haller."),
+    10: ("Flurkamera, Vahls Mails zum April-Vorfall; sieht Brandt und Larsen um 22:35/22:36",
+         "Ihre Aussage steht für alle unter „Personen“; Vahls April-Mails bekommt Haller."),
+    11: ("Vahls letzter Funkspruch aus dem Archiv; wollte Co-Autor werden",
+         "Den Funkspruch bekommt Brandt."),
+    12: ("gelöschte Notrufe 22:47–22:58 und Brandts Funkgespräch; Mitverantwortung",
+         "Die gelöschten Notrufe kommen nicht vor."),
+    13: ("hat Anas Nachrichten (22:38 und 23:15), der stärkste Hinweis auf die Täterin",
+         "Haller bekommt Anas Nachrichten im Klartext."),
+    14: ("erklärt die Technik: Notknopf braucht Stromkreis C; Mitverantwortung (keine mechanische Öffnung)",
+         "Okafor findet die Warnung samt Erklärung in ihrem Postfach."),
+    15: ("April-Vorfall und Treibstoffbericht „9 Tage“; belastet Okafor",
+         "Den April-Vorfall bekommt Torres, den Treibstoffbericht Dahl (fehlen die, bekommt beides Haller)."),
+    16: ("Vahls Herzleiden 2021; ergänzt das gefälschte Attest von Sommer",
+         "Sommers Update nennt eine Sanitäterin ohne Namen."),
+    17: ("Außenkamera: Gestalt am Notausgang, rote Mütze um 22:50, Glimmen um 23:06",
+         "Lindqvists Foto und Dahls Update decken die Kamera ab."),
+}
+BY_N = {r["n"]: r for r in ROLES}
 
 
 def esc(s):
@@ -162,64 +180,127 @@ def seite_von(pages_info, art_prefix):
     return [i for i, (art, _n) in enumerate(pages_info, 1) if art.startswith(art_prefix)]
 
 
-def verteilung(pages_info):
-    by_n = {r["n"]: r for r in ROLES}
-    nord = [num(r) for r in ROLES if r["station"] == "Nordlicht"]
-    kap_all = [num(by_n[n]) for n, _ in KAPFROST_REIHENFOLGE]
+def kurz(nr):
+    """Kartennummer wie auf dem Ausdruck: N01 … N10, K11 … K17, B1 … B8."""
+    if nr > besetzung.ROLLEN_MAX:
+        return f"B{nr - besetzung.ROLLEN_MAX}"
+    return num(BY_N[nr])
 
+
+def beob_namen(b):
+    return ", ".join(BY_N[p]["name"].split()[-1] for p in b["personen"])
+
+
+def besetzung_tabelle():
+    """Alle Plätze von 1 bis 25: wer dazukommt und was die Rolle bringt (data-nr für das Ausgrauen per JS)."""
+    rows = ("<tr data-nr='1'><td class='nw'>1–8</td><td class='nw'><b>N01–N08</b></td><td>"
+            + esc(", ".join(BY_N[n]["name"] for n in range(1, 9)))
+            + "</td><td>Immer dabei. Ana Ruiz (N03) ist die Täterin und muss vergeben werden.</td></tr>")
+    for nr in range(9, besetzung.ROLLEN_MAX + 1):
+        r, (was, fehlt) = BY_N[nr], BEITRAG[nr]
+        rows += (f"<tr data-nr='{nr}'><td class='nw'>{nr}</td><td class='nw'><b>{num(r)}</b></td>"
+                 f"<td>{esc(r['name'])}<br><small>{esc(r['job'])}</small></td>"
+                 f"<td>{esc(was)}<br><small class='fehlt'>Fehlt die Rolle: {esc(fehlt)}</small></td></tr>")
+    for b in BEOBACHTER:
+        rows += (f"<tr data-nr='{b['n']}'><td class='nw'>{b['n']}</td><td class='nw'><b>{besetzung.beob_kurz(b)}</b></td>"
+                 f"<td>Ethik-Beobachtung<br><small>{esc(b['thema'])}</small></td>"
+                 f"<td>Beobachtet {esc(beob_namen(b))}, sitzt {esc(besetzung.beob_platz(b))}. Spielt keine Figur.</td></tr>")
+    return rows
+
+
+def hinweise(n):
+    """Was die Lehrkraft bei dieser Gruppengröße wissen muss."""
+    out = []
+    fehlen_n = [r["name"] for r in besetzung.fehlen(n) if r["station"] == "Nordlicht"]
+    if fehlen_n:
+        out.append(f"{' und '.join(fehlen_n)} {'spielt' if len(fehlen_n) == 1 else 'spielen'} nicht mit. "
+                   "Die Personen gibt es trotzdem: Ihre Aussagen stehen auf der Spielseite unter „Personen“.")
+    if not besetzung.mit_kapfrost(n):
+        out.append("Ohne Kap Frost, also ohne Funkfenster. Die Spieluhr lässt sie weg.")
+    else:
+        k = len([r for r in besetzung.rollen(n) if r["station"] == "Kap Frost"])
+        if k <= 2:
+            out.append(f"Kap Frost hat nur {k} {'Rolle' if k == 1 else 'Rollen'}: am besten als Funkstelle an den Rand "
+                       "des Raums setzen. Sie sprechen nur in den Funkfenstern mit Nordlicht.")
+        else:
+            out.append(f"Kap Frost hat {k} Rollen: eigene Gruppe in einem anderen Raum oder einer Ecke, "
+                       "Kontakt nur in den Funkfenstern.")
+    bb = besetzung.beobachter(n)
+    if bb:
+        out.append(f"{len(bb)} Ethik-{'Beobachtung' if len(bb) == 1 else 'Beobachtungen'} ({besetzung.ueberblick(n).split(', ')[-1]}): "
+                   "spielen keine Figur, hören zu und schreiben auf dem Beobachtungsbogen mit. In der Diskussion stellen sie vor.")
+    out.append(f"Ersatzcode für Handys ohne Netz: {ersatzcode(n)}")
+    return out
+
+
+def material(n, pages_info):
+    """Tabellenzeilen: welche Druckseiten bei n Mitspielenden gebraucht werden."""
     def zeile(was, s, extra=""):
         return f"<tr><td>{was}</td><td class='nw'>{s}</td><td>{extra}</td></tr>"
 
-    # 10 Personen
-    rk, rk_rest = seiten(pages_info, "Rollenkarten", nord)
-    ns, ns_rest = seiten(pages_info, "Namensschilder", nord)
-    t10 = "".join([
-        zeile("Rollenkarten N01–N10", seitentext(rk), f"{', '.join(rk_rest)} beiseitelegen" if rk_rest else ""),
-        zeile("Namensschilder N01–N10", seitentext(ns), ""),
-        zeile("Grundriss Station Nordlicht", seitentext(seite_von(pages_info, "Grundriss Station")), "für jede Kleingruppe"),
-        zeile("Ermittlungsbogen", seitentext(seite_von(pages_info, "Ermittlungsbogen")), "für jede Kleingruppe"),
-    ])
+    kf, bb = besetzung.mit_kapfrost(n), besetzung.beobachter(n)
+    nummern = [kurz(r["n"]) for r in besetzung.rollen(n)] + [besetzung.beob_kurz(b) for b in bb]
+    rk, rk_rest = seiten(pages_info, "Rollenkarten", nummern)
+    ns, ns_rest = seiten(pages_info, "Namensschilder", nummern)
+    rows = [
+        zeile(f"Rollenkarten {besetzung.ueberblick(n)}", seitentext(rk),
+              f"{', '.join(rk_rest)} beiseitelegen" if rk_rest else ""),
+        zeile("Namensschilder", seitentext(ns), f"{', '.join(ns_rest)} nicht ausschneiden" if ns_rest else ""),
+        zeile("Grundriss Station Nordlicht", seitentext(seite_von(pages_info, "Grundriss Station")),
+              "für jede Nordlicht-Kleingruppe" + (" + 1× Kap Frost" if kf else "")),
+    ]
+    if kf:
+        rows.append(zeile("Grundriss Außencamp Kap Frost", seitentext(seite_von(pages_info, "Grundriss Außencamp")),
+                          "Kap-Frost-Gruppe"))
+    rows.append(zeile("Ermittlungsbogen", seitentext(seite_von(pages_info, "Ermittlungsbogen")),
+                      "für jede Nordlicht-Kleingruppe"))
+    if bb:
+        rows.append(zeile("Beobachtungsbogen", seitentext(seite_von(pages_info, "Beobachtungsbogen")),
+                          f"{len(bb)}× (einer je Beobachtung)"))
+    return "".join(rows)
 
-    # 11–17 Personen
-    alle = nord + kap_all
-    rk, _ = seiten(pages_info, "Rollenkarten", alle)
-    ns, _ = seiten(pages_info, "Namensschilder", alle)
-    t17 = "".join([
-        zeile("Rollenkarten N01–N10 + Kap Frost laut Tabelle", seitentext(rk), "nicht benötigte K-Karten beiseitelegen"),
-        zeile("Namensschilder", seitentext(ns), ""),
-        zeile("Grundriss Station Nordlicht", seitentext(seite_von(pages_info, "Grundriss Station")), "Nordlicht-Kleingruppen + 1× Kap Frost"),
-        zeile("Grundriss Außencamp Kap Frost", seitentext(seite_von(pages_info, "Grundriss Außencamp")), "Kap-Frost-Gruppe"),
-        zeile("Ermittlungsbogen", seitentext(seite_von(pages_info, "Ermittlungsbogen")), "Nordlicht-Kleingruppen"),
-    ])
-    reihen = ""
-    for i, (n, grund) in enumerate(KAPFROST_REIHENFOLGE):
-        r = by_n[n]
-        reihen += (f"<tr><td class='nw'>{11 + i}</td><td class='nw'><b>{num(r)}</b> {esc(r['name'])}</td>"
-                   f"<td>{esc(grund)}</td></tr>")
-    return t10, t17, reihen
+
+def verteilung(pages_info):
+    """Je Anzahl 8–25: Materialzeilen, Hinweise und Kurzinfo für Steuerpult und Kartenverteilung."""
+    out = {}
+    for n in range(besetzung.MIN, besetzung.MAX + 1):
+        fehlen = besetzung.fehlen(n)
+        nord = [r["name"].split()[-1] for r in fehlen if r["station"] == "Nordlicht"]
+        kap = [r for r in fehlen if r["station"] != "Nordlicht"]
+        # Ganz Kap Frost fehlt: steht schon als „ohne Kap Frost“ da. Sonst die fehlenden Kap-Frost-Karten nennen.
+        if kap and besetzung.mit_kapfrost(n):
+            nord.append(kap[0]["name"].split()[-1] if len(kap) == 1 else f"{num(kap[0])}–{num(kap[-1])}")
+        out[n] = dict(mat=material(n, pages_info), hin=hinweise(n), kurz=besetzung.ueberblick(n),
+                      kf=besetzung.mit_kapfrost(n), ersatz=ersatzcode(n), fehlen=", ".join(nord))
+    return out
 
 
 def codes_table(base_url):
+    def link(c):
+        return f'<a href="{esc(base_url)}#{esc(c)}" target="_blank" rel="noopener"><code>{esc(c)}</code></a>'
     rows = ""
     for r in ROLES:
-        def link(c):
-            return f'<a href="{esc(base_url)}#{esc(c)}" target="_blank" rel="noopener"><code>{esc(c)}</code></a>'
-        argus = link("argus-" + r["code"]) if r["n"] <= 10 else "–"
         rows += (f"<tr><td class='nw'>{num(r)}</td><td>{esc(r['name'])}<br><small>{esc(r['job'])}</small></td>"
-                 f"<td>{link(r['code'])}</td><td>{link('aurora-' + r['code'])}</td><td>{argus}</td></tr>")
+                 f"<td>{link(r['code'])}</td><td class='nw'>ab {max(r['n'], besetzung.MIN)}</td></tr>")
+    for b in BEOBACHTER:
+        rows += (f"<tr><td class='nw'>{besetzung.beob_kurz(b)}</td><td>Ethik-Beobachtung<br><small>{esc(b['thema'])}</small></td>"
+                 f"<td>{link(b['code'])}</td><td class='nw'>ab {b['n']}</td></tr>")
     return rows
 
 
 def empfaenger():
     """Auswahl für Nachrichten: alle, je Station, jede Rolle (Wert = Rollennummer)."""
     out = ('<option value="alle">Alle</option><option value="nordlicht">Alle in Station Nordlicht</option>'
-           '<option value="kapfrost">Alle im Außencamp Kap Frost</option>')
+           '<option value="kapfrost">Alle im Außencamp Kap Frost</option>'
+           '<option value="beobachter">Alle in der Ethik-Beobachtung</option>')
     for station in ("Nordlicht", "Kap Frost"):
         out += f'<optgroup label="{esc(station)}">'
         out += "".join(f'<option value="{r["n"]}">{num(r)} · {esc(r["name"])}</option>'
                        for r in ROLES if r["station"] == station)
         out += "</optgroup>"
-    return out
+    out += '<optgroup label="Ethik-Beobachtung">'
+    out += "".join(f'<option value="{b["n"]}">{besetzung.beob_kurz(b)} · {esc(b["thema"])}</option>' for b in BEOBACHTER)
+    return out + "</optgroup>"
 
 
 def loesung_laufwege(loesung_md):
@@ -263,7 +344,7 @@ def build(base_url, loesung_md, pages_info, pdf_name, pdf_kb, plan_files, qr_zip
         + ("<ul class='imp'>" + "".join(f"<li>{esc(q)}</li>" for q in IMPULSE) + "</ul>" if t == "Freie Diskussion" else "")
         + "</td></tr>"
         for a, b, t, d in ABLAUF)
-    t10, t17, reihen = verteilung(pages_info)
+    vt = verteilung(pages_info)
     zs_daten, zs_svg = zeitschieber(loesung_md)
     plan = dict(dauer=DAUER, server=SERVER_MIN, funk=FUNK,
                 phasen=[dict(von=a, bis=b, titel=t) for a, b, t, _ in ABLAUF])
@@ -283,21 +364,24 @@ def build(base_url, loesung_md, pages_info, pdf_name, pdf_kb, plan_files, qr_zip
         "%%NOTFALL_INFO%%": f"{notfall[1]} Seiten A4, {notfall[2]} KB",
         "%%PLANS%%": plans_html,
         "%%ABLAUF%%": ablauf_rows,
-        "%%T10%%": t10,
-        "%%T17%%": t17,
-        "%%REIHEN%%": reihen,
+        "%%BESETZUNG%%": besetzung_tabelle(),
+        "%%VT_JSON%%": json.dumps(vt, ensure_ascii=False).replace("</", "<\\/"),
+        "%%MIN%%": str(besetzung.MIN),
+        "%%MAX%%": str(besetzung.MAX),
+        "%%SCHLUSS_BEOB%%": esc(SCHLUSS_BEOB),
         "%%LOESUNG%%": md_to_html(loesung_md),
         "%%CODES%%": codes_table(base_url),
         "%%PLAN_JSON%%": json.dumps(plan, ensure_ascii=False),
         "%%FUNK_TEXT%%": ", ".join(str(m) for m in FUNK),
         "%%EMPF%%": empfaenger(),
-        "%%ERSATZ_U%%": next(c for c, v in ERSATZ.items() if v == "u"),
-        "%%ERSATZ_V%%": next(c for c, v in ERSATZ.items() if v == "v"),
+        "%%ERSATZ_WORT%%": esc(ERSATZ_WORT),
         "%%SCHLUSS%%": esc(SCHLUSS),
         "%%ZS_JSON%%": json.dumps(zs_daten, ensure_ascii=False).replace("</", "<\\/"),
         "%%ZS_N%%": zs_svg["nordlicht"],
         "%%ZS_K%%": zs_svg["kapfrost"],
-        "%%NAMEN%%": json.dumps({str(r["n"]): f'{num(r)} · {r["name"]}' for r in ROLES}, ensure_ascii=False),
+        "%%NAMEN%%": json.dumps({**{str(r["n"]): f'{num(r)} · {r["name"]}' for r in ROLES},
+                                 **{str(b["n"]): f'{besetzung.beob_kurz(b)} · Beobachtung' for b in BEOBACHTER}},
+                                ensure_ascii=False),
     }
     out = TEMPLATE
     for k, v in repl.items():
@@ -377,6 +461,22 @@ small{color:var(--mute)}
 .lvst{font-weight:600;padding:10px 12px;border-radius:8px;background:#e3eef5}
 .lvst.an{background:#dff7ee;color:#0b5a40}
 .lvst.aus{background:#fde8df;color:#8a2c0b}
+.anz{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px}
+.anz input{width:4.2em;font:600 26px/1 Barlow,sans-serif;text-align:center;padding:8px 4px;border:1px solid var(--line);border-radius:8px;min-height:48px}
+.anz .btn.alt{min-width:48px;font-size:22px;padding:6px 12px}
+.anz.klein input{font-size:20px;min-height:44px}
+.anz.klein label{font-weight:600;margin-right:4px}
+.anz-info{margin:0 0 10px;color:var(--mute)}
+.hin{margin:10px 0 14px;padding-left:1.2em}.hin li{margin:4px 0}
+table.bes tr.aus td{color:#9fb6c8}table.bes tr.aus b{color:#9fb6c8}
+table.bes .fehlt{color:var(--mute)}
+@media (max-width:640px){
+ .anz.klein label{flex-basis:100%}
+ table.bes thead{display:none}
+ table.bes tr{display:grid;grid-template-columns:3.4em 5.2em 1fr;border-bottom:1px solid var(--line)}
+ table.bes td{border:0}
+ table.bes td:nth-child(4){grid-column:1/-1;padding-top:0}
+}
 .pult{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin:14px 0}
 .pult>div{border:1px solid var(--line);border-radius:10px;padding:14px}
 .pult h3{margin-top:0}
@@ -429,22 +529,27 @@ small{color:var(--mute)}
 </style></head><body>
 <header class="top"><div class="w"><span class="lock">Nur für Lehrkräfte</span>
 <h1>Station Nordlicht · Spielleitung</h1>
-<p>Krimi-Rollenspiel „Tod im Eis“ · Ethik Oberstufe · Doppelstunde · 10 oder 11–17 Personen</p></div></header>
+<p>Krimi-Rollenspiel „Tod im Eis“ · Ethik Oberstufe · Doppelstunde · 8 bis 25 Personen</p></div></header>
 <nav aria-label="Abschnitte"><div class="w"><a href="#live">Steuerpult</a><a href="#uhr">Spieluhr</a><a href="#material">Material</a><a href="#ablauf">Ablauf</a><a href="#verteilung">Kartenverteilung</a><a href="#loesung">Lösung</a><a href="#codes">Codes</a></div></nav>
 <main>
 
 <section id="live"><h2>Steuerpult</h2>
 <p>Alles hier erscheint nach wenigen Sekunden auf den Handys mit geöffneter Rolle (sie fragen alle 5 Sekunden nach). Nichts passiert automatisch: Die Spieluhr darunter erinnert nur.</p>
 <div class="pult">
+<div id="k-anzahl"><h3>Wie viele spielen mit?</h3>
+<div class="anz"><button type="button" class="btn alt" id="anz-minus" aria-label="eine Person weniger">−</button>
+<input id="anz" type="number" inputmode="numeric" min="%%MIN%%" max="%%MAX%%" aria-label="Anzahl der Mitspielenden">
+<button type="button" class="btn alt" id="anz-plus" aria-label="eine Person mehr">+</button>
+<button type="button" class="btn" id="anz-go" disabled>Übernehmen</button></div>
+<p class="anz-info" id="anz-info" aria-live="polite"></p>
+<p class="lvst" id="anz-st" role="status" aria-live="polite">Verbinde mit dem Server …</p>
+<p><small>Vor dem Austeilen einstellen. Die Handys zeigen dann, wer heute nicht mitspielt, und bekommen später die passenden ARGUS-Texte.</small></p>
+</div>
 <div id="k-argus"><h3>ARGUS freischalten</h3>
-<fieldset class="wahl"><legend>Wie viele spielen mit?</legend>
-<label><input type="radio" name="var" value="v"> 10 Personen · nur Nordlicht</label>
-<label><input type="radio" name="var" value="u"> 11–17 Personen · mit Kap Frost</label>
-</fieldset>
 <p><button class="btn big" id="lv-go" disabled>Neue Infos freischalten</button></p>
 <p class="lvst" id="lv-st" role="status" aria-live="polite">Verbinde mit dem Server …</p>
 <p><button class="btn alt" id="argus-weg" hidden>Freischaltung zurücknehmen</button></p>
-<p class="ersatz"><b>Handy ohne Netz?</b> Ersatzcode am Beamer zeigen: <code>%%ERSATZ_U%%</code> (mit Kap Frost) oder <code>%%ERSATZ_V%%</code> (10 Personen). Wer seine Rolle schon geöffnet hat, tippt ihn unter „Lage“ ein.</p>
+<p class="ersatz"><b>Handy ohne Netz?</b> Ersatzcode am Beamer zeigen: <code id="ersatz">%%ERSATZ_WORT%%-…</code> (die Zahl ist die Anzahl der Mitspielenden). Wer seine Rolle schon geöffnet hat, tippt ihn unter „Lage“ ein.</p>
 </div>
 <div id="k-funk"><h3>Funkfenster</h3>
 <p>Nur im Spiel mit Kap Frost. Solange es offen ist, zeigen alle Handys oben „Funkfenster offen“.</p>
@@ -459,13 +564,13 @@ small{color:var(--mute)}
 <ul class="mlist" id="msg-list" aria-live="polite"></ul>
 </div>
 <div id="k-ende"><h3>Spielende</h3>
-<p>Alle Handys zeigen oben in der Rolle: „%%SCHLUSS%%“</p>
+<p>Alle Handys zeigen oben in der Rolle: „%%SCHLUSS%%“<br><small>Die Ethik-Beobachtung sieht: „%%SCHLUSS_BEOB%%“</small></p>
 <p><button class="btn big" id="ende-go" disabled>Spielende anzeigen</button></p>
 <p class="zst" id="ende-st" role="status" aria-live="polite">Das Spiel läuft.</p>
 </div>
 </div>
 <p><button class="btn alt" id="lv-reset" disabled>Alles zurücksetzen für die nächste Runde</button></p>
-<p><small>Vor jeder Stunde zurücksetzen: ARGUS offline, Funk zu, kein Spielende, alle Nachrichten gelöscht.</small></p>
+<p><small>Vor jeder Stunde zurücksetzen: Anzahl offen, ARGUS offline, Funk zu, kein Spielende, alle Nachrichten gelöscht.</small></p>
 </section>
 
 <section id="uhr" aria-label="Spieluhr"><h2>Spieluhr</h2>
@@ -478,7 +583,7 @@ small{color:var(--mute)}
 <button class="btn" id="minus">−1 Min.</button><button class="btn" id="plus">+1 Min.</button>
 <button class="btn" id="reset">Zurücksetzen</button>
 <button class="btn" id="full">Vollbild</button>
-<label><input type="checkbox" id="kf" checked> mit Kap Frost (Funkfenster)</label>
+<label><input type="checkbox" id="kf" checked> mit Kap Frost (Funkfenster) <small id="kf-hint"></small></label>
 <label><input type="checkbox" id="snd" checked> Signalton</label>
 </div>
 </section>
@@ -486,15 +591,15 @@ small{color:var(--mute)}
 <section id="material"><h2>Material</h2>
 <div class="grid">
 <div><h3 style="margin-top:0">Druck-PDF</h3>
-<p>Rollenkarten mit QR-Code, Namensschilder, Grundrisse und Ermittlungsbogen.<br><small>%%PDF_INFO%%</small></p>
+<p>Rollenkarten mit QR-Code (17 Rollen, 8 Ethik-Beobachtungen), Namensschilder, Grundrisse, Ermittlungsbogen und Beobachtungsbogen.<br><small>%%PDF_INFO%%</small></p>
 <p><a class="btn" href="%%PDF%%" download>Druck-PDF herunterladen</a></p>
 <p><small>Einseitig in Farbe drucken, Karten an den gestrichelten Linien schneiden.</small></p></div>
 <div><h3 style="margin-top:0">Notfallmappe</h3>
-<p>Falls Handys oder Netz ausfallen: alle Rollenblätter im Volltext, Lagebericht, ARGUS-Protokoll und die Update-Zettel beider Varianten.<br><small>%%NOTFALL_INFO%%</small></p>
+<p>Falls Handys oder Netz ausfallen: alle Rollenblätter im Volltext, Aussagen, Beobachtungsaufträge, Lagebericht, ARGUS-Protokoll und die Update-Zettel für jede Gruppengröße.<br><small>%%NOTFALL_INFO%%</small></p>
 <p><a class="btn alt" href="%%NOTFALL%%" download>Notfallmappe herunterladen</a></p>
 <p><small>Einmal drucken und mitnehmen. Auf dem Deckblatt steht, was in welchem Fall hilft.</small></p></div>
 <div><h3 style="margin-top:0">QR-Codes der Rollen</h3>
-<p>Die 17 festen QR-Codes einzeln als SVG-Dateien, dazu eine Liste mit Rolle, Code und Link (CSV für Excel).</p>
+<p>Die 25 festen QR-Codes (17 Rollen, 8 Ethik-Beobachtungen) einzeln als SVG-Dateien, dazu eine Liste mit Rolle, Code und Link (CSV für Excel).</p>
 <p><a class="btn" href="%%QR_ZIP%%" download>QR-Codes als ZIP</a></p>
 <p><small><a href="%%QR_CSV%%" download>Nur die Liste (CSV)</a></small></p></div>
 <div><h3 style="margin-top:0">Spielseite für alle</h3>
@@ -513,16 +618,17 @@ small{color:var(--mute)}
 </section>
 
 <section id="verteilung"><h2>Kartenverteilung</h2>
-<div class="grid">
-<div><h3 style="margin-top:0">10 Personen · nur Nordlicht</h3>
-<div class="tablewrap"><table><thead><tr><th>Material</th><th>PDF</th><th>Hinweis</th></tr></thead><tbody>%%T10%%</tbody></table></div>
-<p class="note">Kein Kap Frost, also auch keine Funkfenster: Die Regel dazu auf der Spielseite gilt in diesem Spiel nicht. Bei der Spieluhr „mit Kap Frost“ abwählen.</p></div>
-<div><h3 style="margin-top:0">11–17 Personen · mit Kap Frost</h3>
-<div class="tablewrap"><table><thead><tr><th>Material</th><th>PDF</th><th>Hinweis</th></tr></thead><tbody>%%T17%%</tbody></table></div>
-<p>Immer alle zehn Nordlicht-Rollen (N01–N10) vergeben, Ana Ruiz (N03) muss dabei sein. Kap-Frost-Rollen kommen in Nummernfolge dazu:</p>
-<div class="tablewrap"><table><thead><tr><th>Ab Person</th><th>Rolle</th><th>Was die Rolle beiträgt</th></tr></thead><tbody>%%REIHEN%%</tbody></table></div>
-<p><small>Bei 11–12 Personen ist Kap Frost sehr klein; die Gruppe dort braucht dann vor allem die Funkfenster.</small></p></div>
-</div></section>
+<div class="anz klein"><label for="vt-n">Für wie viele planen?</label>
+<button type="button" class="btn alt" id="vt-minus" aria-label="eine Person weniger">−</button>
+<input id="vt-n" type="number" inputmode="numeric" min="%%MIN%%" max="%%MAX%%" value="17">
+<button type="button" class="btn alt" id="vt-plus" aria-label="eine Person mehr">+</button>
+<small>folgt der Anzahl im Steuerpult</small></div>
+<ul class="hin" id="vt-hin"></ul>
+<div class="tablewrap"><table><thead><tr><th>Material</th><th>PDF</th><th>Hinweis</th></tr></thead><tbody id="vt-mat"></tbody></table></div>
+<h3>Wer spielt mit?</h3>
+<p>Rollen kommen in dieser Reihenfolge dazu. Grau = bei der gewählten Anzahl nicht dabei. Wer fehlt, gibt es in der Geschichte trotzdem; seine wichtigen Hinweise bekommen andere Rollen.</p>
+<div class="tablewrap"><table class="bes"><thead><tr><th>Ab Person</th><th>Karte</th><th>Rolle</th><th>Was sie beiträgt</th></tr></thead><tbody id="vt-bes">%%BESETZUNG%%</tbody></table></div>
+</section>
 
 <section id="loesung"><h2>Lösung</h2>
 <div class="zs" id="zs">
@@ -546,31 +652,47 @@ small{color:var(--mute)}
 
 <section id="codes"><h2>Alle Codes</h2>
 <p><small>Zum Nachdrucken verlorener Karten oder zum Testen: Ein Klick öffnet die Spielseite mit diesem Code in einem neuen Tab.</small></p>
-<p class="ersatz">Ersatzcode für alle Rollen (ARGUS ohne Netz): <code>%%ERSATZ_U%%</code> mit Kap Frost · <code>%%ERSATZ_V%%</code> 10 Personen</p>
-<div class="tablewrap"><table><thead><tr><th>Nr.</th><th>Rolle</th><th>Rollencode</th><th>ARGUS einzeln (mit Kap Frost)</th><th>ARGUS einzeln (10er)</th></tr></thead><tbody>%%CODES%%</tbody></table></div>
+<p class="ersatz">Ersatzcode für alle Rollen (ARGUS ohne Netz): <code>%%ERSATZ_WORT%%-</code> und die Anzahl der Mitspielenden, z. B. <code>%%ERSATZ_WORT%%-14</code></p>
+<div class="tablewrap"><table><thead><tr><th>Nr.</th><th>Rolle</th><th>Code</th><th>Dabei</th></tr></thead><tbody>%%CODES%%</tbody></table></div>
 </section>
 </main>
 
 <script>
 // Steuerpult: setzt den Spielstand im Worker (src/worker.js, /api/stand)
 (()=>{
-const $=id=>document.getElementById(id),API="../api/stand",NAME={u:"mit Kap Frost",v:"nur Nordlicht (10 Personen)"};
-const NAMEN=%%NAMEN%%,AN=Object.assign({alle:"alle",nordlicht:"Station Nordlicht",kapfrost:"Kap Frost"},NAMEN);
-let stand=null,ok=false,busy=false,uhr={laeuft:false,funk:false};
-const wahl=()=>{const r=document.querySelector('input[name="var"]:checked');return r?r.value:null};
+const $=id=>document.getElementById(id),API="../api/stand",VT=%%VT_JSON%%,MIN=%%MIN%%,MAX=%%MAX%%,KEY="nordlicht-anzahl";
+const NAMEN=%%NAMEN%%,AN=Object.assign({alle:"alle",nordlicht:"Station Nordlicht",kapfrost:"Kap Frost",beobachter:"Ethik-Beobachtung"},NAMEN);
+let stand=null,ok=false,busy=false,uhr={laeuft:false,funk:false},gewaehlt=null,serverN=null,gemeldetN=null;
+try{gewaehlt=+localStorage.getItem(KEY)||null}catch(e){}
 const zeit=t=>new Date(t).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
 const sperre=()=>busy||!ok;
+const klemme=n=>Math.min(MAX,Math.max(MIN,Math.round(n)));
+function waehle(n){if(!Number.isFinite(n))return;gewaehlt=klemme(n);try{localStorage.setItem(KEY,gewaehlt)}catch(e){}zeige()}
 function zeige(){
- const s=stand||{},an=!!s.argus,st=$("lv-st");
+ const s=stand||{},an=!!s.argus,st=$("lv-st"),n=s.anzahl||null;
+ // Anzahl: eine neue Zahl vom Server übernimmt die Auswahl (z. B. von einem zweiten Gerät)
+ if(n&&n!==serverN){serverN=n;gewaehlt=n;try{localStorage.setItem(KEY,n)}catch(e){}}
+ if(!n)serverN=null;
+ const w=gewaehlt,inp=$("anz");
+ if(document.activeElement!==inp)inp.value=w||"";
+ $("anz-go").disabled=sperre()||!w||w===n;
+ $("anz-go").textContent=n&&w&&w!==n?`${w} übernehmen`:"Übernehmen";
+ $("anz-info").textContent=w?`${VT[w].kurz} · ${VT[w].kf?"mit":"ohne"} Kap Frost${VT[w].fehlen?" · nicht dabei: "+VT[w].fehlen:""}`:`Zahl wählen (${MIN}–${MAX}).`;
+ const as=$("anz-st");as.className="lvst"+(!ok?" aus":n?" an":"");
+ as.textContent=!ok?"Keine Verbindung zum Server. Bitte das Netz prüfen."
+  :n?(w!==n?`Eingestellt sind ${n} Personen. Zum Ändern „${w} übernehmen“ drücken.`:`Eingestellt: ${n} Personen. Die Handys wissen Bescheid.`)
+  :"Noch keine Anzahl eingestellt.";
+ const fuer=n||w;
+ $("ersatz").textContent=fuer?VT[fuer].ersatz:"%%ERSATZ_WORT%%-…";
+ if(fuer!==gemeldetN&&fuer){gemeldetN=fuer;dispatchEvent(new CustomEvent("nordlicht-anzahl",{detail:{n:fuer,kf:VT[fuer].kf,fest:!!n}}))}
  // ARGUS
- document.querySelectorAll('input[name="var"]').forEach(r=>{r.disabled=an||busy;if(an)r.checked=r.value===s.argus});
- $("lv-go").disabled=sperre()||an||!wahl();
+ $("lv-go").disabled=sperre()||an||!n;
  $("lv-go").textContent=an?"Freigeschaltet ✓":"Neue Infos freischalten";
  $("argus-weg").hidden=!an;$("argus-weg").disabled=sperre();
  st.className="lvst"+(!ok?" aus":an?" an":"");
  if(!ok)st.textContent="Keine Verbindung zum Server. Bitte das Netz prüfen.";
- else if(an)st.textContent=`Freigeschaltet um ${zeit(s.zeit)} Uhr · ${NAME[s.argus]}. Alle Handys mit Netz zeigen jetzt die neuen Infos.`;
- else st.textContent=wahl()?"ARGUS ist noch offline. Bereit zum Freischalten.":"ARGUS ist noch offline. Bitte zuerst auswählen, wie viele mitspielen.";
+ else if(an)st.textContent=`Freigeschaltet um ${zeit(s.zeit)} Uhr · für ${n} Personen. Alle Handys mit Netz zeigen jetzt die neuen Infos.`;
+ else st.textContent=n?"ARGUS ist noch offline. Bereit zum Freischalten.":"ARGUS ist noch offline. Bitte zuerst die Anzahl übernehmen.";
  // Funkfenster
  const f=$("funk-go"),fs=$("funk-st");
  f.disabled=sperre();f.textContent=s.funk?"Funkfenster schließen":"Funkfenster öffnen";f.classList.toggle("an",!!s.funk);
@@ -601,17 +723,40 @@ async function senden(aktion){
  catch(e){alert("Das hat nicht geklappt. Bitte das Netz prüfen und noch einmal versuchen.")}
  busy=false;zeige();return gut;
 }
-document.querySelectorAll('input[name="var"]').forEach(r=>r.onchange=zeige);
-$("lv-go").onclick=()=>{const w=wahl();if(w&&confirm(`Neue Infos jetzt auf allen Handys freischalten (${NAME[w]})?`))senden({argus:w})};
-$("argus-weg").onclick=()=>{if(confirm("ARGUS-Freischaltung zurücknehmen? Die Handys zeigen ARGUS dann wieder als offline."))senden({argus:null})};
+$("anz-minus").onclick=()=>waehle((gewaehlt||18)-1);
+$("anz-plus").onclick=()=>waehle((gewaehlt||16)+1);
+$("anz").onchange=e=>waehle(parseInt(e.target.value,10));
+$("anz").onkeydown=e=>{if(e.key==="Enter"){waehle(parseInt(e.target.value,10));if(!$("anz-go").disabled)$("anz-go").click()}};
+$("anz-go").onclick=()=>{const w=gewaehlt;if(!w)return;
+ if(stand&&stand.argus&&!confirm(`ARGUS ist schon frei. Trotzdem auf ${w} Personen ändern? Die Handys zeigen dann die Texte für ${w}.`))return;
+ senden({anzahl:w})};
+$("lv-go").onclick=()=>{const n=stand&&stand.anzahl;if(n&&confirm(`Neue Infos jetzt auf allen Handys freischalten (${n} Personen)?`))senden({argus:true})};
+$("argus-weg").onclick=()=>{if(confirm("ARGUS-Freischaltung zurücknehmen? Die Handys zeigen ARGUS dann wieder als offline."))senden({argus:false})};
 $("funk-go").onclick=()=>senden({funk:!(stand&&stand.funk)});
 $("ende-go").onclick=()=>{const an=!(stand&&stand.ende);if(!an||confirm("Spielende jetzt auf allen Handys anzeigen?"))senden({ende:an})};
 $("msg-text").oninput=zeige;
 $("msg-go").onclick=async()=>{const text=$("msg-text").value.trim(),an=$("msg-an").value;
  if(text&&await senden({nachricht:{an,text}}))$("msg-text").value="";zeige()};
-$("lv-reset").onclick=()=>{if(confirm("Alles zurücksetzen? ARGUS offline, Funk zu, kein Spielende, alle Nachrichten gelöscht. Das ist für die nächste Runde gedacht."))senden({neu:true})};
+$("lv-reset").onclick=()=>{if(confirm("Alles zurücksetzen? Anzahl offen, ARGUS offline, Funk zu, kein Spielende, alle Nachrichten gelöscht. Das ist für die nächste Runde gedacht."))senden({neu:true})};
 addEventListener("nordlicht-uhr",e=>{uhr=e.detail;zeige()});
 laden();setInterval(laden,5000);
+})();
+// Kartenverteilung: folgt der Anzahl im Steuerpult, lässt sich aber auch hier durchspielen
+(()=>{
+const $=id=>document.getElementById(id),VT=%%VT_JSON%%,MIN=%%MIN%%,MAX=%%MAX%%;
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let n=17;
+function zeige(){
+ $("vt-n").value=n;
+ $("vt-mat").innerHTML=VT[n].mat;
+ $("vt-hin").innerHTML=VT[n].hin.map(h=>`<li>${esc(h)}</li>`).join("");
+ document.querySelectorAll("#vt-bes tr[data-nr]").forEach(tr=>tr.classList.toggle("aus",+tr.dataset.nr>n));
+}
+const setze=x=>{if(Number.isFinite(x)){n=Math.min(MAX,Math.max(MIN,Math.round(x)));zeige()}};
+$("vt-minus").onclick=()=>setze(n-1);$("vt-plus").onclick=()=>setze(n+1);
+$("vt-n").onchange=e=>setze(parseInt(e.target.value,10));
+addEventListener("nordlicht-anzahl",e=>setze(e.detail.n));
+zeige();
 })();
 (()=>{
 const P=%%PLAN_JSON%%, KEY="nordlicht-spieluhr", $=id=>document.getElementById(id);
@@ -658,6 +803,8 @@ $("plus").onclick=()=>shift(60000);$("minus").onclick=()=>shift(-60000);
 $("reset").onclick=()=>{if(confirm("Spieluhr auf 00:00 zurücksetzen?")){s.start=null;s.off=0;last="";save();tick()}};
 $("kf").onchange=e=>{s.kf=e.target.checked;save();tick()};
 $("snd").onchange=e=>{s.snd=e.target.checked;save()};
+addEventListener("nordlicht-anzahl",e=>{const d=e.detail;s.kf=d.kf;$("kf").checked=d.kf;
+ $("kf-hint").textContent=`(${d.fest?"":"geplant: "}${d.n} Personen)`;save();tick()});
 $("full").onclick=()=>{const u=$("uhr");document.fullscreenElement?document.exitFullscreen():u.requestFullscreen&&u.requestFullscreen()};
 tick();setInterval(tick,250);
 })();

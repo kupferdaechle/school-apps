@@ -40,13 +40,13 @@ Ana Ruiz schob um 22:41 den Außenriegel der Kühlkammer vor, um Vahl kurz einzu
 
 ## Verdächtige mit Gelegenheit
 
-Ana Ruiz (Täterin), Piet Larsen, Dr. Maren Okafor, Jonas Brandt, Mila Torres. Falsche Fährten: Wielicki (Drohung, Kippe, 23:06), Dahl (Geld, Selbstgedrehte).
+Ana Ruiz (Täterin), Piet Larsen, Dr. Maren Okafor, Jonas Brandt, Mila Torres (spielt ab 10 Personen mit). Falsche Fährten: Wielicki (Drohung, Kippe, 23:06), Dahl (Geld, Selbstgedrehte; spielt ab 9 Personen mit).
 
 ## Mitverantwortung (für die Diskussion)
 
 - Larsen: schaltete die Notentriegelung ab, obwohl er den April-Vorfall kannte.
 - Okafor: ordnete es an, trotz Kowalskis Warnung und 9 Tagen Treibstoff.
 - Wielicki: hörte das Klopfen um 23:06 und half nicht.
-- Baumann: löschte die automatischen Notrufe.
+- Baumann: löschte die automatischen Notrufe (nur wenn sie mitspielt, ab 12 Personen).
 - Sommer: fälschte das Gesundheitsattest.
-- Kowalski: verzichtete auf eine mechanische Notöffnung.
+- Kowalski: verzichtete auf eine mechanische Notöffnung (nur wenn sie mitspielt, ab 14 Personen).

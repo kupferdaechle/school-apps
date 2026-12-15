@@ -7,6 +7,7 @@ import urllib.request
 import pytest
 from playwright.sync_api import expect
 
+import besetzung
 from conftest import Handler, leer
 from data import UPD
 
@@ -57,11 +58,27 @@ def jetzt_fragen(page):
 
 def test_schnittstelle(server):
     assert api(server) == (200, leer())
-    code, stand = api(server, "POST", {"argus": "u"})
-    assert code == 200 and stand["argus"] == "u" and stand["zeit"] > 0
-    assert api(server, "POST", {"argus": "x"})[0] == 400
-    assert api(server, "POST", {"argus": "u"}, typ="text/plain")[0] == 415
-    assert api(server, "POST", {"argus": None}) == (200, leer())
+    assert api(server, "POST", {"argus": True})[0] == 400, "ARGUS erst, wenn die Anzahl steht"
+    code, stand = api(server, "POST", {"anzahl": 14})
+    assert code == 200 and stand["anzahl"] == 14 and stand["argus"] is False
+    code, stand = api(server, "POST", {"argus": True})
+    assert code == 200 and stand["argus"] is True and stand["zeit"] > 0
+    for falsch in ({"argus": "u"}, {"argus": None}, {"anzahl": 7}, {"anzahl": 26}, {"anzahl": "12"},
+                   {"anzahl": 12.5}, {"anzahl": None}, {"anzahl": True}):
+        assert api(server, "POST", falsch)[0] == 400, falsch
+    assert api(server, "POST", {"argus": True}, typ="text/plain")[0] == 415
+    code, stand = api(server, "POST", {"argus": False})
+    assert stand == dict(leer(), anzahl=14)
+
+
+@pytest.mark.parametrize("alt, anzahl", [("u", 17), ("v", 10)])
+def test_alter_stand_wird_umgerechnet(server, alt, anzahl):
+    """Steht im Spielstand noch argus "u"/"v" (vor der variablen Anzahl), gilt das als 17 bzw. 10."""
+    Handler.stand = dict(leer(), argus=alt, zeit=5)
+    code, s = api(server)
+    assert s["argus"] is True and s["anzahl"] == anzahl and s["zeit"] == 5
+    code, s = api(server, "POST", {"funk": True})
+    assert s["argus"] is True and s["anzahl"] == anzahl
 
 
 def test_schnittstelle_steuerpult(server):
@@ -73,18 +90,22 @@ def test_schnittstelle_steuerpult(server):
     assert s["nachrichten"] == [{"id": 1, "an": "alle", "text": "Hallo", "zeit": s["nachrichten"][0]["zeit"]}]
     code, s = api(server, "POST", {"nachricht": {"an": "4", "text": "Nur Brandt"}})
     assert [m["id"] for m in s["nachrichten"]] == [1, 2]
+    code, s = api(server, "POST", {"nachricht": {"an": "beobachter", "text": "Beob"}})
+    code, s = api(server, "POST", {"loeschen": 3})
     code, s = api(server, "POST", {"loeschen": 1})
     assert [m["text"] for m in s["nachrichten"]] == ["Nur Brandt"]
     # Ungültiges wird abgelehnt und ändert nichts
     for falsch in ({"funk": "ja"}, {"ende": 1}, {"nachricht": {"an": "lehrer", "text": "x"}},
                    {"nachricht": {"an": "alle", "text": "   "}}, {"nachricht": {"an": "alle", "text": "x" * 501}},
-                   {"funk": True, "ende": True}, {}, {"loeschen": "2"}, {"neu": False}, {"gibtsnicht": 1}, [1]):
+                   {"funk": True, "ende": True}, {}, {"loeschen": "2"}, {"neu": False}, {"gibtsnicht": 1}, [1],
+                   {"nachricht": {"an": "26", "text": "x"}}, {"nachricht": {"an": "0", "text": "x"}}):
         assert api(server, "POST", falsch)[0] == 400, falsch
     assert api(server)[1] == s
     # Neue Runde: alles auf Anfang, die Nummern laufen weiter
+    api(server, "POST", {"anzahl": 9})
     code, s = api(server, "POST", {"neu": True})
-    assert s == leer(2)
-    assert api(server, "POST", {"nachricht": {"an": "alle", "text": "x"}})[1]["nachrichten"][0]["id"] == 3
+    assert s == leer(3), "auch die Anzahl ist wieder offen"
+    assert api(server, "POST", {"nachricht": {"an": "alle", "text": "x"}})[1]["nachrichten"][0]["id"] == 4
 
 
 def test_knopf_bei_der_lehrkraft_schaltet_handy_frei(neu, server):
@@ -94,20 +115,28 @@ def test_knopf_bei_der_lehrkraft_schaltet_handy_frei(neu, server):
     handy.click("#t-rolle")
 
     lk = neu(server + "lehrkraft/")
+    lk.evaluate("localStorage.clear()")
+    lk.reload()
     knopf = lk.locator("#lv-go")
-    expect(lk.locator("#lv-st")).to_contain_text("Bitte zuerst auswählen")
-    assert knopf.is_disabled(), "ohne Auswahl der Spielerzahl nicht freischaltbar"
-    lk.check('input[name="var"][value="u"]')
+    expect(lk.locator("#lv-st")).to_contain_text("Bitte zuerst die Anzahl übernehmen")
+    assert knopf.is_disabled(), "ohne Anzahl nicht freischaltbar"
+    assert lk.locator("#anz-go").is_disabled(), "ohne Zahl nichts zu übernehmen"
+    lk.fill("#anz", "15")
+    lk.press("#anz", "Enter")
+    expect(lk.locator("#anz-st")).to_contain_text("Eingestellt: 15 Personen")
+    assert Handler.stand["anzahl"] == 15
+    expect(lk.locator("#ersatz")).to_have_text("eisbrecher-15")
     knopf.click()
     expect(lk.locator("#lv-st")).to_contain_text("Freigeschaltet um")
+    expect(lk.locator("#lv-st")).to_contain_text("für 15 Personen")
     assert knopf.is_disabled() and knopf.inner_text() == "Freigeschaltet ✓"
-    assert Handler.stand["argus"] == "u"
+    assert Handler.stand["argus"] is True
 
     # Das Handy merkt es von selbst (fragt alle 5 s)
     handy.locator("#toast").wait_for(state="visible", timeout=8000)
     assert handy.locator("#t-argus").get_attribute("class") == "neu"
     handy.click("#toast button")
-    assert handy.locator("#server .blk p").inner_text() == UPD[3]["u"]
+    assert handy.locator("#server .blk p").inner_text() == besetzung.update_text(3, 15)
     assert handy.locator("#server .goal p").inner_text() == UPD[3]["ziel"]
     assert handy.locator("#toast").is_hidden()
     # Neu laden: kein zweiter Hinweis, ARGUS bleibt frei
@@ -118,29 +147,43 @@ def test_knopf_bei_der_lehrkraft_schaltet_handy_frei(neu, server):
     assert handy.locator("#server").count() == 1
 
 
-@pytest.mark.parametrize("variante", ["u", "v"])
-def test_variante(neu, server, variante):
-    nord = neu(server + "#frost-anker")      # N04 Brandt: eigener Text für das 10er-Spiel
-    kap = neu(server + "#kamera-fuchs")      # K17 Mbeki: hat nur den Kap-Frost-Text
-    api(server, "POST", {"argus": variante})
-    for page in (nord, kap):
+@pytest.mark.parametrize("anzahl", [8, 10, 12, 13, 17, 25])
+def test_texte_passen_zur_anzahl(neu, server, anzahl):
+    haller = neu(server + "#funk-kristall")  # N08: Anas Nachrichten im Klartext nur bis 12
+    brandt = neu(server + "#frost-anker")    # N04: Vahls Funkspruch nur bis 10
+    api(server, "POST", {"anzahl": anzahl})
+    api(server, "POST", {"argus": True})
+    for page in (haller, brandt):
         jetzt_fragen(page)
         page.locator("#toast").wait_for(state="visible")
         page.click("#t-argus")
-    assert UPD[4]["v"] != UPD[4]["u"]
-    assert nord.locator("#server .blk p").inner_text() == UPD[4][variante]
-    assert kap.locator("#server .blk p").inner_text() == UPD[17]["u"]
+    assert haller.locator("#server .blk p").inner_text() == besetzung.update_text(8, anzahl)
+    assert brandt.locator("#server .blk p").inner_text() == besetzung.update_text(4, anzahl)
+    assert ("Hab ihn kurz eingesperrt" in haller.locator("#server").inner_text()) == (anzahl <= 12)
+
+
+def test_anzahl_aendern_aendert_text(neu, server):
+    api(server, "POST", {"anzahl": 12})
+    api(server, "POST", {"argus": True})
+    haller = neu(server + "#funk-kristall")
+    haller.click("#t-argus")
+    expect(haller.locator("#server")).to_contain_text("Hab ihn kurz eingesperrt")
+    api(server, "POST", {"anzahl": 13})
+    jetzt_fragen(haller)
+    expect(haller.locator("#server")).to_contain_text("Der Inhalt ist verschlüsselt")
+    assert haller.locator("#toast").is_hidden(), "kein zweites „ARGUS ist online“"
 
 
 def test_zuruecksetzen(neu, server):
-    api(server, "POST", {"argus": "u"})
+    api(server, "POST", {"anzahl": 17})
+    api(server, "POST", {"argus": True})
     handy = neu(server + "#nord-lampe")
     handy.locator("#toast").wait_for(state="visible")
     lk = neu(server + "lehrkraft/")
     expect(lk.locator("#lv-reset")).to_be_enabled()
     lk.click("#lv-reset")
     expect(lk.locator("#lv-st")).to_contain_text("noch offline")
-    assert Handler.stand["argus"] is None
+    assert Handler.stand["argus"] is False and Handler.stand["anzahl"] is None
     jetzt_fragen(handy)
     expect(handy.locator("#server")).to_have_count(0)
     handy.click("#t-argus")
@@ -153,7 +196,7 @@ def test_server_karte_bleibt_als_ersatz(neu, server):
     handy = neu(server + "#aurora-wind-feder")
     jetzt_fragen(handy)
     handy.wait_for_timeout(300)
-    assert handy.locator("#server .blk p").inner_text() == UPD[7]["u"]
+    assert handy.locator("#server .blk p").inner_text() == besetzung.update_text(7, 17)
 
 
 def test_ohne_rolle_keine_abfragen(browser, server):

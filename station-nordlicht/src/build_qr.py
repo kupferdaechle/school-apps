@@ -1,7 +1,7 @@
-"""Die 17 festen QR-Codes der Rollen als Einzeldateien.
+"""Die 25 festen QR-Codes als Einzeldateien: 17 Rollen und 8 Ethik-Beobachtungen.
 
-Ein QR-Code pro Rolle, Inhalt: Basis-URL + "#" + Rollencode. Daraus entstehen
-  - je eine SVG-Datei pro Rolle (N01_sturm-falke.svg …, mit Ruhezone),
+Ein QR-Code pro Karte, Inhalt: Basis-URL + "#" + Code. Daraus entstehen
+  - je eine SVG-Datei pro Karte (N01_sturm-falke.svg …, B1_eulen-blick.svg …, mit Ruhezone),
   - eine CSV-Liste (Excel-tauglich: Semikolon, UTF-8 mit BOM),
   - ein ZIP mit allen SVG-Dateien und der Liste.
 Die Dateien hängen nur von Basis-URL und Rollencodes ab und brauchen keinen
@@ -13,15 +13,26 @@ import zipfile
 import qrcode
 import qrcode.image.svg
 
-from data import ROLES
+import besetzung
+from data import BEOBACHTER, ROLES
 
-ZIP_NAME = "QR-Codes_Rollen_Station_Nordlicht.zip"
+ZIP_NAME = "QR-Codes_Rollen_Station_Nordlicht.zip"  # Name bleibt: Links in Anleitungen
 CSV_NAME = "QR-Codes_Rollen.csv"
-SPALTEN = ["Nr", "Karte", "Rolle", "Beruf", "Station", "Code", "Link"]
+SPALTEN = ["Nr", "Karte", "Rolle", "Beruf", "Station", "Ab Personen", "Code", "Link"]
 
 
 def karte(r):
+    if r in BEOBACHTER:
+        return besetzung.beob_kurz(r)
     return ("N" if r["station"] == "Nordlicht" else "K") + f"{r['n']:02d}"
+
+
+def eintraege():
+    """Alle Karten als Zeilen-Daten: Rollen, dann Ethik-Beobachtung."""
+    out = [dict(r=r, name=r["name"], job=r["job"], station=r["station"]) for r in ROLES]
+    out += [dict(r=b, name=f"Beobachtung {besetzung.beob_kurz(b)}", job=b["thema"], station="Ethik-Beobachtung")
+            for b in BEOBACHTER]
+    return out
 
 
 def link(base_url, r):
@@ -43,14 +54,15 @@ def csv_text(base_url):
     def zelle(v):
         v = str(v)
         return '"' + v.replace('"', '""') + '"' if any(c in v for c in ';"\n') else v
-    zeilen = [SPALTEN] + [[r["n"], karte(r), r["name"], r["job"], r["station"], r["code"], link(base_url, r)]
-                          for r in ROLES]
+    zeilen = [SPALTEN] + [[e["r"]["n"], karte(e["r"]), e["name"], e["job"], e["station"],
+                           max(e["r"]["n"], besetzung.MIN), e["r"]["code"], link(base_url, e["r"])]
+                          for e in eintraege()]
     return "﻿" + "".join(";".join(zelle(v) for v in z) + "\r\n" for z in zeilen)
 
 
 def build(base_url):
-    """Liefert {Dateiname: Bytes}: 17 SVG-Dateien, die CSV-Liste und das ZIP mit allem."""
-    files = {dateiname(r): svg(link(base_url, r)).encode("utf-8") for r in ROLES}
+    """Liefert {Dateiname: Bytes}: 25 SVG-Dateien, die CSV-Liste und das ZIP mit allem."""
+    files = {dateiname(e["r"]): svg(link(base_url, e["r"])).encode("utf-8") for e in eintraege()}
     files[CSV_NAME] = csv_text(base_url).encode("utf-8")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:

@@ -1,5 +1,5 @@
 # Spieldaten "Station Nordlicht – Tod im Eis" (Version 2: Laufwege)
-# Codes: Rolle = WORT, Server-Update 17er = aurora-WORT, 10er = argus-WORT
+# Codes: Rolle = WORT; aurora-WORT und argus-WORT (alte Server-Karten) schalten ARGUS für 17 bzw. 10 frei
 
 ROLES = [
  dict(n=1, code="sturm-falke", name="Dr. Maren Okafor", job="Stationsleiterin", station="Nordlicht",
@@ -221,48 +221,137 @@ ARGUS = [
  ("07:10","Kühlkammer: Tür geöffnet"),
 ]
 
+# Neue Infos, sobald ARGUS online ist (Lehrkraft schaltet frei).
+# Jede Rolle hat Bausteine (text, ab, bis): Ein Baustein gilt, wenn die Zahl der
+# Mitspielenden n zwischen ab und bis liegt (None = keine Grenze). Die Bausteine,
+# die gelten, werden der Reihe nach aneinandergehängt; jeder bringt sein eigenes
+# Leerzeichen oder seinen Zeilenumbruch am Anfang mit. So landen Hinweise von
+# Rollen, die nicht mitspielen, bei Rollen, die mitspielen (besetzung.py).
 UPD = {
- 1: dict(u="Die Leitstelle schreibt dir privat: „Dr. Kowalski meldet, sie habe Sie im März vor einer Abschaltung von Stromkreis C gewarnt. Stimmt das?“ Ja, du hattest mit „Zur Kenntnis genommen“ geantwortet. Im Protokoll siehst du: Vahl hat ab 22:47 viermal den Notknopf gedrückt. Um 22:47 standest du in der Küche, nur etwa 30 Meter entfernt.",
-         v="In deinem Postfach findest du Kowalskis Warnung aus dem März: „Stromkreis C darf niemals komplett abgeschaltet werden, der Notknopf der Kühlkammer hängt daran.“ Du hattest mit „Zur Kenntnis genommen“ geantwortet. Im Protokoll siehst du: Vahl hat ab 22:47 viermal den Notknopf gedrückt. Um 22:47 standest du in der Küche, nur etwa 30 Meter entfernt.",
-         ziel="Gestehst du die Anordnung zur Abschaltung? Und erklärst du, warum dein Becher in Vahls Büro stand?"),
- 2: dict(u="Das Protokoll verrät dich: Generatorraum-Tür um 22:33 und 22:53. Alle können sehen, dass du 20 Minuten weg warst. Ab 22:47 hat Vahl den Notknopf gedrückt, keine 10 Meter von dir entfernt, und du hattest den Strom abgeschaltet. Okafors Mail ist noch auf deinem Handy.",
-         ziel="Erkläre, was du im Lagerraum wolltest. Das „Klack“ um 22:41 könnte entscheidend sein. Zeigst du Okafors Mail?"),
- 3: dict(u="Der Notknopf hatte seit 21:31 keinen Strom. Vahl hat ab 22:47 immer wieder gedrückt. Da saßt du zwei Türen weiter an seinem Laptop und hast nichts gehört.",
-         ziel="Das Protokoll zeigt deinen Badge um 22:43. Aber beweist es, dass du den Riegel vorgeschoben hast? Wer war außer dir noch im Labortrakt?"),
- 4: dict(u="Das Protokoll verrät deine Anmeldung am Labor-PC um 22:29 und die gelöschten Rohdaten. Jetzt wissen alle, dass du um 22:30 im Labortrakt warst, als Vahl im Archiv war.",
-         v="Das Protokoll verrät deine Anmeldung am Labor-PC um 22:29 und die gelöschten Rohdaten. Und das Funkarchiv ist wieder lesbar. Vahl um 22:30 an Kap Frost: „Bin im Archiv, hol Brandts Kerne, dann ab in die Kühlkammer. Morgen platzt die Bombe. Und Maren ist auch fällig, die war eben bei mir.“",
-         ziel="Beweise, dass du um 22:36 in der Messe warst und der Riegel später zuging. Wer kann das bestätigen?"),
- 5: dict(u="Die Leitstelle verlangt Vahls Gesundheitsakte. Darin liegt dein Attest. Die Sanitäterin Hanna Sörensen aus Kap Frost fragt, wer Vahl „tauglich“ geschrieben hat. Und im Protokoll siehst du: Um 22:52, als du am Büro „Vahl tippen“ hörtest, drückte Vahl in der Kühlkammer den Notknopf. Wer saß dann in seinem Büro?",
-         v="Die Leitstelle verlangt Vahls Gesundheitsakte. Darin liegt dein Attest. Eine Sanitäterin, die 2021 mit Vahl unterwegs war, meldet schwere Herzrhythmusstörungen und fragt, wer ihn tauglich geschrieben hat. Und im Protokoll siehst du: Um 22:52, als du am Büro „Vahl tippen“ hörtest, drückte Vahl in der Kühlkammer den Notknopf. Wer saß dann in seinem Büro?",
-         ziel="Korrigiere deine Aussage über 22:52. Gestehst du das Attest?"),
- 6: dict(u="Das Protokoll zeigt: Vahl hat zuletzt um 22:58 den Notknopf gedrückt. Um 23:06 hast du das Klopfen gehört. Er hat also noch gelebt. Hättest du den Riegel geöffnet, wäre er wahrscheinlich gerettet worden. Aber das Protokoll zeigt auch: Der Riegel war schon um 22:47 zu, lange bevor du kamst.",
-         ziel="Sagst du den anderen, was du gehört hast? Bist du schuld, obwohl du ihn nicht eingesperrt hast?"),
- 7: dict(u="Du vergrößerst dein Foto von 22:50. Im Fenster von Vahls Büro sitzt jemand am Schreibtisch, mit einer roten Wollmütze. Vahl war es nicht. Um diese Zeit drückte er schon den Notknopf.",
-         ziel="Bring das Foto ins Spiel. Und kläre, ob Larsen den Riegel vor 22:44 vorgeschoben haben könnte."),
- 8: dict(u="Die IT läuft wieder, du hast Zugriff auf alle Mails der Station:\n• Okafor an Larsen, 20:41: „Alles aus, was nicht heizt oder funkt.“\n• Larsen an Okafor, 20:44: „Auch die Notentriegelung Kühlkammer?“\n• Okafor an Larsen, 20:46: „Ja. Nachts geht da keiner rein.“\nAußerdem schickte Ana Ruiz um 22:38 und 23:15 Nachrichten an Y. Demir in Kap Frost. Der Inhalt ist verschlüsselt.",
-         v="Die IT läuft wieder, du hast Zugriff auf alle Mails und Nachrichten:\n• Okafor an Larsen, 20:41: „Alles aus, was nicht heizt oder funkt.“\n• Larsen an Okafor, 20:44: „Auch die Notentriegelung Kühlkammer?“\n• Okafor an Larsen, 20:46: „Ja. Nachts geht da keiner rein.“\n• Ana Ruiz an Y. Demir, 22:38: „Heute hol ich mir zurück, was mir gehört.“\n• Ana Ruiz an Y. Demir, 23:15: „Erledigt. Hab ihn kurz eingesperrt, er hat ja den Notknopf 😅“",
-         ziel="Was machst du mit diesem Wissen? Wenn du es zeigst, fragen alle, was du sonst noch mitliest."),
- 9: dict(u="Die Leitstelle meldet: Vahl hat dir gestern Nachmittag die 3.000 € überwiesen. Dein Geldmotiv ist weg. Die Kippe bleibt ein Problem. Aber Kap Frost hat auf der Außenkamera um 23:06 ein Glimmen am Notausgang gesehen, und das war nicht deins: Da lagst du längst im Bett.",
-         v="Die Leitstelle meldet: Vahl hat dir gestern Nachmittag die 3.000 € überwiesen. Dein Geldmotiv ist weg. Und als Pilot rechnest du den Treibstoffbericht nach: Reichweite 9 Tage. Die Notabschaltung von Stromkreis C war völlig übertrieben.",
-         ziel="Wasch deinen Namen rein. Wer außer dir dreht sich Zigaretten?"),
- 10: dict(u="Die Speicherkarte deiner Kamera: Die letzten Bilder vor 21:31 zeigen Larsen. Er steht zwei Minuten vor dem Technikraum, schaut aufs Handy und schüttelt den Kopf, bevor er hineingeht. Er hat gezögert.",
-         v="Die Speicherkarte deiner Kamera: Die letzten Bilder vor 21:31 zeigen Larsen. Er steht zwei Minuten vor dem Technikraum, schaut aufs Handy und schüttelt den Kopf, bevor er hineingeht. In Vahls Mails findest du außerdem: Im April war ein Logistiker 40 Minuten in der Kühlkammer eingeschlossen. Okafor bat ihn zu schweigen.",
-         ziel="Du hast die Story. Wem erzählst du was, und wann?"),
- 11: dict(u="Die Leitstelle teilt mit: Wegen Vahls Tod geht das Projekt KRYO an dich. Sie fragt, ob du von Vahls Plan wusstest, Anas Ergebnisse allein zu veröffentlichen. Deine Zusage als Co-Autor steht in Vahls Mail.",
-         ziel="Gestehst du, dass du mitgemacht hättest? Und hilf Nordlicht: Vahl war um 22:33 noch im Archiv."),
- 12: dict(u="Im Funkprotokoll entdeckst du vier automatische Signale von Nordlicht zwischen 22:47 und 22:58: „K-KAMMER NOTRUF – KEINE VERBINDUNG“. Du hast sie für Sturmstörungen gehalten und gelöscht.",
-         ziel="Sagst du Nordlicht, dass du die Notrufe gelöscht hast?"),
- 13: dict(u="Heute um 07:30 schreibt Ana dir: „Yusuf, ich hab ihn nicht umgebracht!! Der Knopf hätte funktionieren müssen. Was soll ich tun?“",
-         ziel="Rätst du Ana über Funk zu gestehen? Oder schützt du sie weiter?"),
- 14: dict(u="Das Protokoll bestätigt: Stromkreis C war ab 21:31 aus, der Badge-Leser der Labortrakt-Tür also auch. Jeder konnte unbemerkt hinein. Okafor hatte deine Warnung aus dem März mit „Zur Kenntnis genommen“ beantwortet. Du hast die Mail noch.",
-         ziel="Zeigst du die Mail? Dann fragt vielleicht jemand, warum es keine mechanische Notöffnung gab."),
- 15: dict(u="Die Lesebestätigung zeigt: Okafor hat den Treibstoffbericht („Reichweite 9 Tage“) um 20:35 geöffnet, sechs Minuten vor ihrer Sparanordnung.",
-         ziel="Erzählst du jetzt vom April? Damit verlierst du die versprochene Leitung von Kap Frost."),
- 16: dict(u="Die Leitstelle schickt dir Vahls Akte. Das Attest „voll tauglich“ hat Dr. Lea Sommer unterschrieben.",
-         ziel="Konfrontierst du Sommer über Funk? Und gibst du zu, dass du 2021 selbst geschwiegen hast?"),
- 17: dict(u="Du spulst die Aufzeichnung zurück. Die Gestalt um 22:45 und 22:56 trägt ein Messgerät, das war die Meteorologin. Um 22:50 leuchtet Vahls Bürofenster, am Schreibtisch sitzt jemand mit roter Mütze. Das Glimmen um 23:06 sieht aus wie eine Zigarette.",
-         ziel="Gib die Hinweise per Funk an Nordlicht weiter."),
+ 1: dict(teile=[
+     ("Die Leitstelle schreibt dir privat: „Dr. Kowalski meldet, sie habe Sie im März vor einer Abschaltung von Stromkreis C gewarnt. Stimmt das?“ Ja, du hattest mit „Zur Kenntnis genommen“ geantwortet.", 14, None),
+     ("In deinem Postfach findest du Kowalskis Warnung aus dem März: „Stromkreis C darf niemals komplett abgeschaltet werden, der Notknopf der Kühlkammer hängt daran.“ Du hattest mit „Zur Kenntnis genommen“ geantwortet.", None, 13),
+     (" Im Protokoll siehst du: Vahl hat ab 22:47 viermal den Notknopf gedrückt. Um 22:47 standest du in der Küche, nur etwa 30 Meter entfernt.", None, None)],
+     ziel="Gestehst du die Anordnung zur Abschaltung? Und erklärst du, warum dein Becher in Vahls Büro stand?"),
+ 2: dict(teile=[
+     ("Das Protokoll verrät dich: Generatorraum-Tür um 22:33 und 22:53. Alle können sehen, dass du 20 Minuten weg warst. Ab 22:47 hat Vahl den Notknopf gedrückt, keine 10 Meter von dir entfernt, und du hattest den Strom abgeschaltet. Okafors Mail ist noch auf deinem Handy.", None, None)],
+     ziel="Erkläre, was du im Lagerraum wolltest. Das „Klack“ um 22:41 könnte entscheidend sein. Zeigst du Okafors Mail?"),
+ 3: dict(teile=[
+     ("Der Notknopf hatte seit 21:31 keinen Strom. Vahl hat ab 22:47 immer wieder gedrückt. Da saßt du zwei Türen weiter an seinem Laptop und hast nichts gehört.", None, None)],
+     ziel="Das Protokoll zeigt deinen Badge um 22:43. Aber beweist es, dass du den Riegel vorgeschoben hast? Wer war außer dir noch im Labortrakt?"),
+ 4: dict(teile=[
+     ("Das Protokoll verrät deine Anmeldung am Labor-PC um 22:29 und die gelöschten Rohdaten.", None, None),
+     (" Jetzt wissen alle, dass du um 22:30 im Labortrakt warst, als Vahl im Archiv war.", 11, None),
+     (" Und das Funkarchiv ist wieder lesbar. Vahl um 22:30 an Kap Frost: „Bin im Archiv, hol Brandts Kerne, dann ab in die Kühlkammer. Morgen platzt die Bombe. Und Maren ist auch fällig, die war eben bei mir.“", None, 10)],
+     ziel="Beweise, dass du um 22:36 in der Messe warst und der Riegel später zuging. Wer kann das bestätigen?"),
+ 5: dict(teile=[
+     ("Die Leitstelle verlangt Vahls Gesundheitsakte. Darin liegt dein Attest.", None, None),
+     (" Die Sanitäterin Hanna Sörensen aus Kap Frost fragt, wer Vahl „tauglich“ geschrieben hat.", 16, None),
+     (" Eine Sanitäterin, die 2021 mit Vahl unterwegs war, meldet schwere Herzrhythmusstörungen und fragt, wer ihn tauglich geschrieben hat.", None, 15),
+     (" Und im Protokoll siehst du: Um 22:52, als du am Büro „Vahl tippen“ hörtest, drückte Vahl in der Kühlkammer den Notknopf. Wer saß dann in seinem Büro?", None, None)],
+     ziel="Korrigiere deine Aussage über 22:52. Gestehst du das Attest?"),
+ 6: dict(teile=[
+     ("Das Protokoll zeigt: Vahl hat zuletzt um 22:58 den Notknopf gedrückt. Um 23:06 hast du das Klopfen gehört. Er hat also noch gelebt. Hättest du den Riegel geöffnet, wäre er wahrscheinlich gerettet worden. Aber das Protokoll zeigt auch: Der Riegel war schon um 22:47 zu, lange bevor du kamst.", None, None)],
+     ziel="Sagst du den anderen, was du gehört hast? Bist du schuld, obwohl du ihn nicht eingesperrt hast?"),
+ 7: dict(teile=[
+     ("Du vergrößerst dein Foto von 22:50. Im Fenster von Vahls Büro sitzt jemand am Schreibtisch, mit einer roten Wollmütze. Vahl war es nicht. Um diese Zeit drückte er schon den Notknopf.", None, None)],
+     ziel="Bring das Foto ins Spiel. Und kläre, ob Larsen den Riegel vor 22:44 vorgeschoben haben könnte."),
+ 8: dict(teile=[
+     ("Die IT läuft wieder, du hast Zugriff auf alle Mails der Station:", 13, None),
+     ("Die IT läuft wieder, du hast Zugriff auf alle Mails und Nachrichten:", None, 12),
+     ("\n• Okafor an Larsen, 20:41: „Alles aus, was nicht heizt oder funkt.“\n• Larsen an Okafor, 20:44: „Auch die Notentriegelung Kühlkammer?“\n• Okafor an Larsen, 20:46: „Ja. Nachts geht da keiner rein.“", None, None),
+     ("\n• Kap Frost an Okafor, 20:30: Treibstoffbericht „Reichweite 9 Tage“, von Okafor geöffnet um 20:35.", None, 8),
+     ("\n• Entwurf in Vahls Postfach, noch nicht abgeschickt: „Meldung Sicherheitsvorfall Kühlkammer April – von Stationsleitung vertuscht“.\n• Ältere Mail in Vahls Postfach: Im April war ein Logistiker 40 Minuten in der Kühlkammer eingeschlossen. Okafor bat ihn zu schweigen.", None, 9),
+     ("\nAußerdem schickte Ana Ruiz um 22:38 und 23:15 Nachrichten an Y. Demir in Kap Frost. Der Inhalt ist verschlüsselt.", 13, None),
+     ("\n• Ana Ruiz an Y. Demir, 22:38: „Heute hol ich mir zurück, was mir gehört.“\n• Ana Ruiz an Y. Demir, 23:15: „Erledigt. Hab ihn kurz eingesperrt, er hat ja den Notknopf 😅“", None, 12)],
+     ziel="Was machst du mit diesem Wissen? Wenn du es zeigst, fragen alle, was du sonst noch mitliest."),
+ 9: dict(teile=[
+     ("Die Leitstelle meldet: Vahl hat dir gestern Nachmittag die 3.000 € überwiesen. Dein Geldmotiv ist weg.", None, None),
+     (" Die Kippe bleibt ein Problem. Aber Kap Frost hat auf der Außenkamera um 23:06 ein Glimmen am Notausgang gesehen, und das war nicht deins: Da lagst du längst im Bett.", 11, None),
+     (" Und als Pilot rechnest du den Treibstoffbericht nach: Reichweite 9 Tage. Die Notabschaltung von Stromkreis C war völlig übertrieben.", None, 14)],
+     ziel="Wasch deinen Namen rein. Wer außer dir dreht sich Zigaretten?"),
+ 10: dict(teile=[
+     ("Die Speicherkarte deiner Kamera: Die letzten Bilder vor 21:31 zeigen Larsen. Er steht zwei Minuten vor dem Technikraum, schaut aufs Handy und schüttelt den Kopf, bevor er hineingeht.", None, None),
+     (" Er hat gezögert.", 15, None),
+     (" In Vahls Mails findest du außerdem: Im April war ein Logistiker 40 Minuten in der Kühlkammer eingeschlossen. Okafor bat ihn zu schweigen.", None, 14)],
+     ziel="Du hast die Story. Wem erzählst du was, und wann?"),
+ 11: dict(teile=[
+     ("Die Leitstelle teilt mit: Wegen Vahls Tod geht das Projekt KRYO an dich. Sie fragt, ob du von Vahls Plan wusstest, Anas Ergebnisse allein zu veröffentlichen. Deine Zusage als Co-Autor steht in Vahls Mail.", None, None)],
+     ziel="Gestehst du, dass du mitgemacht hättest? Und hilf Nordlicht: Vahl war um 22:33 noch im Archiv."),
+ 12: dict(teile=[
+     ("Im Funkprotokoll entdeckst du vier automatische Signale von Nordlicht zwischen 22:47 und 22:58: „K-KAMMER NOTRUF – KEINE VERBINDUNG“. Du hast sie für Sturmstörungen gehalten und gelöscht.", None, None)],
+     ziel="Sagst du Nordlicht, dass du die Notrufe gelöscht hast?"),
+ 13: dict(teile=[
+     ("Heute um 07:30 schreibt Ana dir: „Yusuf, ich hab ihn nicht umgebracht!! Der Knopf hätte funktionieren müssen. Was soll ich tun?“", None, None)],
+     ziel="Rätst du Ana über Funk zu gestehen? Oder schützt du sie weiter?"),
+ 14: dict(teile=[
+     ("Das Protokoll bestätigt: Stromkreis C war ab 21:31 aus, der Badge-Leser der Labortrakt-Tür also auch. Jeder konnte unbemerkt hinein. Okafor hatte deine Warnung aus dem März mit „Zur Kenntnis genommen“ beantwortet. Du hast die Mail noch.", None, None)],
+     ziel="Zeigst du die Mail? Dann fragt vielleicht jemand, warum es keine mechanische Notöffnung gab."),
+ 15: dict(teile=[
+     ("Die Lesebestätigung zeigt: Okafor hat den Treibstoffbericht („Reichweite 9 Tage“) um 20:35 geöffnet, sechs Minuten vor ihrer Sparanordnung.", None, None)],
+     ziel="Erzählst du jetzt vom April? Damit verlierst du die versprochene Leitung von Kap Frost."),
+ 16: dict(teile=[
+     ("Die Leitstelle schickt dir Vahls Akte. Das Attest „voll tauglich“ hat Dr. Lea Sommer unterschrieben.", None, None)],
+     ziel="Konfrontierst du Sommer über Funk? Und gibst du zu, dass du 2021 selbst geschwiegen hast?"),
+ 17: dict(teile=[
+     ("Du spulst die Aufzeichnung zurück. Die Gestalt um 22:45 und 22:56 trägt ein Messgerät, das war die Meteorologin. Um 22:50 leuchtet Vahls Bürofenster, am Schreibtisch sitzt jemand mit roter Mütze. Das Glimmen um 23:06 sieht aus wie eine Zigarette.", None, None)],
+     ziel="Gib die Hinweise per Funk an Nordlicht weiter."),
 }
+
+# Aussagen von Nordlicht-Personen, die bei kleinen Gruppen nicht mitspielen.
+# Es gibt sie in der Geschichte trotzdem; was sie ehrlich erzählen würden, steht
+# dann für alle unter „Personen“ (ohne ihr Geheimnis).
+AUSSAGEN = {
+ 9: "Ich saß bis 22:38 in der Messe an der offenen Tür und habe gelesen. Um 22:34 ging Larsen mit seiner Werkzeugkiste Richtung Labortrakt. Um 22:38 bin ich in mein Zimmer gegangen und habe die Messetür hinter mir zugezogen, es zog. Auf dem Flur kam mir Ana Ruiz entgegen, Richtung Osten. Sie hatte einen USB-Stick in der Hand. Danach war ich allein in meinem Zimmer. Übrigens steht in meinem Flugauftrag seit gestern ein neuer Passagier: „A. Ruiz – Rückflug, Projektende (Anweisung Dr. Vahl)“.",
+ 10: "Meine Flurkamera ging um 21:31 aus, das letzte Bild zeigt Larsen vor dem Technikraum. Um 22:33 bin ich zum Technikraum, um nachzusehen. Abgeschlossen. Um 22:35 kam Brandt aus dem Labortrakt und eilte Richtung Messe, um 22:36 sah ich Larsen im Lagerraum verschwinden. Ab 22:37 habe ich in meinem Zimmer mit Kopfhörern Filmmaterial geschnitten. Heute Morgen um 07:30 habe ich den Tatort gefilmt: In Vahls Büro stand ein Becher mit der Aufschrift „Chefin“.",
+}
+
+# Ethik-Beobachtung ab 18 Personen: spielt keine Figur, beobachtet und schreibt mit.
+# Nummern 18–25 kommen in dieser Reihenfolge dazu. personen = Rollennummern.
+BEOB_AUFTRAG = ("Du spielst keine Figur. Du beobachtest das Rollenspiel mit den Augen der Ethik und schreibst mit, "
+                "ohne dich einzumischen. Du darfst überall zuhören, aber du verrätst nichts und beschuldigst niemanden. "
+                "Notiere Beispiele mit Uhrzeit oder wörtlichem Zitat auf deinem Beobachtungsbogen.")
+BEOB_UPD = ("ARGUS ist wieder online, alle kennen jetzt das Protokoll. Jetzt zeigt sich, wer bei seiner Version bleibt "
+            "und wer etwas zugibt.")
+BEOB_UPD_ZIEL = ("Notiere für jede deiner Personen: Was gibt sie jetzt zu? Was verschweigt sie weiter? "
+                 "Wem gibt sie die Schuld?")
+BEOB_ZIEL = ("Stell in der Diskussion deine Beobachtungen vor: Wer hat Verantwortung übernommen, wer hat sie "
+             "abgeschoben? Nenne für jede deiner Personen ein Beispiel.")
+BEOBACHTER = [
+ dict(n=18, code="eulen-blick", thema="Befehl und Gehorsam", station="Nordlicht", personen=[1, 2],
+      fragen=["Wer gibt Anweisungen, wer führt sie aus? Wer hätte widersprechen können?",
+              "Schiebt jemand die Verantwortung weiter („Ich habe nur …“, „Das war ihre Anweisung“)?",
+              "Wer gibt etwas zu, bevor er muss?"]),
+ dict(n=19, code="lupen-tundra", thema="Tun und Unterlassen", station="Nordlicht", personen=[3, 6],
+      fragen=["Wer hat etwas getan, wer hat etwas nicht getan?",
+              "Wie reden die beiden über ihre Absichten („nur kurz“, „ich dachte, das ist ein Streich“)?",
+              "Wird jemand zu Unrecht verdächtigt? Wie wehrt er sich?"]),
+ dict(n=20, code="waage-krill", thema="Fehler im System", station="Kap Frost", personen=[12, 14, 15],
+      fragen=["Wer gibt einen eigenen Fehler zu, wer versteckt ihn?",
+              "Wird etwas als Pech oder Technik abgetan, obwohl Menschen entschieden haben?",
+              "Was geht per Funk nach Nordlicht, was wird zurückgehalten?"]),
+ dict(n=21, code="notiz-pinguin", thema="Lügen und Vertuschen", station="Nordlicht", personen=[4, 5, 7],
+      fragen=["Wo wird gelogen oder etwas verschwiegen? Was soll damit geschützt werden?",
+              "Hilft jemand einem anderen beim Lügen oder Schweigen?",
+              "Ändert jemand seine Aussage? Wann und warum?"]),
+ dict(n=22, code="spur-orca", thema="Loyalität und Wahrheit", station="Kap Frost", personen=[11, 13, 16, 17],
+      fragen=["Wen schützt wer: einen Freund, den eigenen Ruf, die Karriere?",
+              "Wann gewinnt die Wahrheit gegen die Loyalität, wann nicht?",
+              "Wie wird über Vahl gesprochen, jetzt wo er tot ist?"]),
+ dict(n=23, code="fernglas-moos", thema="Wissen und Schweigen", station="Nordlicht", personen=[8, 9, 10],
+      fragen=["Wer weiß etwas, das er gar nicht wissen dürfte? Wie geht er damit um?",
+              "Wann wird Wissen geteilt, wann zurückgehalten?",
+              "Wird jemand ausgegrenzt oder vorschnell beschuldigt?"]),
+ dict(n=24, code="zeugen-lot", thema="Wie fair wird ermittelt?", station="Nordlicht", personen=list(range(1, 11)),
+      fragen=["Wer leitet die Ermittlung, wer kommt kaum zu Wort?",
+              "Werden Verdächtigungen begründet oder nur behauptet?",
+              "Wird jemand vorverurteilt, zum Beispiel wegen seines Rufs oder einer Drohung?"]),
+ dict(n=25, code="echo-firn", thema="Am Funk", station="Nordlicht", platz="an der Funkstelle zwischen den Gruppen",
+      personen=list(range(11, 18)),
+      fragen=["Du sitzt an der Funkstelle zwischen den Gruppen. Was wird in den Funkfenstern weitergegeben, was nicht?",
+              "Vertrauen die beiden Gruppen einander?",
+              "Wer entscheidet, was gesagt wird, und wer bleibt ungehört?"]),
+]
 
 INTRO = "Leitstelle Bremerhaven an Station Nordlicht und Außencamp Kap Frost. 15. Juni, 07:30 Uhr Stationszeit. Heute Morgen wurde Dr. Henrik Vahl (54), Leiter des Forschungsprojekts KRYO, tot in der Kühlkammer von Nordlicht gefunden. Die Tür war von außen verriegelt. Der Sturm hält an, Hilfe kommt frühestens in vier Tagen. Bis dahin müsst ihr selbst herausfinden, was passiert ist. Nehmt den Grundriss zu Hilfe: Wer war wann wo? Der Stationsserver ARGUS ist heute Morgen ausgefallen. Sobald er wieder hochfährt, melden wir uns."
 

@@ -6,10 +6,11 @@
 //
 //   GET  /api/stand  → der ganze Stand (siehe LEER unten)
 //   POST /api/stand  ← genau EINE Aktion als JSON (Content-Type: application/json):
-//        {"argus": "u" | "v" | null}         ARGUS freischalten (u = mit Kap Frost, v = nur Nordlicht) oder zurücknehmen
+//        {"anzahl": 8 … 25}                  wie viele mitspielen (bestimmt Rollen und ARGUS-Texte, src/besetzung.py)
+//        {"argus": true | false}             ARGUS freischalten (geht erst, wenn die Anzahl steht) oder zurücknehmen
 //        {"funk": true | false}              Funkfenster öffnen oder schließen
 //        {"ende": true | false}              Spielende anzeigen oder zurücknehmen
-//        {"nachricht": {"an": Ziel, "text": "…"}}   an "alle", "nordlicht", "kapfrost" oder eine Rollennummer ("1" … "17")
+//        {"nachricht": {"an": Ziel, "text": "…"}}   an "alle", "nordlicht", "kapfrost", "beobachter" oder eine Nummer ("1" … "25")
 //        {"loeschen": Nummer}                Nachricht wieder entfernen
 //        {"neu": true}                       alles zurück auf Anfang (vor jeder Stunde)
 //     Antwort: der neue Stand.
@@ -21,13 +22,26 @@
 import { DurableObject } from "cloudflare:workers";
 
 const LEER = () => ({
-  argus: null, zeit: null,        // ARGUS: null (offline) | "u" | "v", Zeitpunkt der Freischaltung
+  anzahl: null,                   // Mitspielende (8–25), null = noch nicht eingestellt
+  argus: false, zeit: null,       // ARGUS frei?, Zeitpunkt der Freischaltung
   funk: false, funkZeit: null,    // Funkfenster offen?
   ende: false, endeZeit: null,    // Spielende angezeigt?
   nachrichten: [],                // [{id, an, text, zeit}], älteste zuerst
   nr: 0,                          // zuletzt vergebene Nachrichtennummer
 });
-const ZIEL = /^(alle|nordlicht|kapfrost|[1-9][0-9]?)$/;
+const ZIEL = /^(alle|nordlicht|kapfrost|beobachter|[1-9]|1[0-9]|2[0-5])$/;
+const MIN = 8, MAX = 25;
+
+// Stand aus älteren Versionen (argus "u"/"v" statt Anzahl) lesbar halten.
+function normal(stand) {
+  const s = { ...LEER(), ...stand };
+  if (s.argus === "u" || s.argus === "v") {
+    s.anzahl = s.anzahl ?? (s.argus === "u" ? 17 : 10);
+    s.argus = true;
+  }
+  s.argus = s.argus === true;
+  return s;
+}
 const MAX_TEXT = 500;
 const MAX_NACHRICHTEN = 40;
 const KOPF = {
@@ -45,8 +59,13 @@ function aendern(stand, daten, jetzt) {
   if (keys.length !== 1) throw new Ungueltig("Genau eine Aktion senden");
   const [art] = keys, wert = daten[art], s = { ...stand, nachrichten: [...stand.nachrichten] };
   switch (art) {
+    case "anzahl":
+      if (!Number.isInteger(wert) || wert < MIN || wert > MAX) throw new Ungueltig(`anzahl muss zwischen ${MIN} und ${MAX} liegen`);
+      s.anzahl = wert;
+      return s;
     case "argus":
-      if (wert !== null && wert !== "u" && wert !== "v") throw new Ungueltig('argus muss "u", "v" oder null sein');
+      if (typeof wert !== "boolean") throw new Ungueltig("argus muss true oder false sein");
+      if (wert && !s.anzahl) throw new Ungueltig("Erst einstellen, wie viele mitspielen");
       s.argus = wert; s.zeit = wert ? jetzt : null;
       return s;
     case "funk":
@@ -78,7 +97,7 @@ function aendern(stand, daten, jetzt) {
 
 export class Spielstand extends DurableObject {
   async lesen() {
-    return { ...LEER(), ...((await this.ctx.storage.get("stand")) ?? {}) };
+    return normal((await this.ctx.storage.get("stand")) ?? {});
   }
 
   // Gibt {stand} oder {fehler} zurück. Ein Durable Object arbeitet Anfragen

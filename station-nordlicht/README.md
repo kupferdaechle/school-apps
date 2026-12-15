@@ -1,9 +1,9 @@
 # Station Nordlicht – Tod im Eis
 
-Krimi-Rollenspiel für den Ethikunterricht (Oberstufe, Doppelstunde, 10 oder 11–17 Personen) als Website mit kleinem Live-Server.
+Krimi-Rollenspiel für den Ethikunterricht (Oberstufe, Doppelstunde, 8 bis 25 Personen) als Website mit kleinem Live-Server.
 
 - **Spielseite** `/`: QR-Code der Rollenkarte scannen oder den Code eintippen. Reiter unten: Lage · Rolle · Plan · Personen · ARGUS. Nach dem ersten Aufruf funktioniert die Seite auch offline.
-- **Lehrkraft-Bereich** `/lehrkraft/`: Steuerpult (ARGUS freischalten, Funkfenster, Nachrichten, Spielende), Spieluhr, Material, Ablauf, Kartenverteilung, Lösung mit Zeitschieber, alle Codes. Er ist von der Spielseite aus nicht verlinkt und bewusst **ohne Anmeldung** (siehe „Lehrkraft-Bereich“ unten).
+- **Lehrkraft-Bereich** `/lehrkraft/`: Steuerpult (Anzahl einstellen, ARGUS freischalten, Funkfenster, Nachrichten, Spielende), Spieluhr, Material, Ablauf, Kartenverteilung, Lösung mit Zeitschieber, alle Codes. Er ist von der Spielseite aus nicht verlinkt und bewusst **ohne Anmeldung** (siehe „Lehrkraft-Bereich“ unten).
 
 ## Ordner
 
@@ -11,17 +11,18 @@ Krimi-Rollenspiel für den Ethikunterricht (Oberstufe, Doppelstunde, 10 oder 11�
 | --- | --- |
 | `build.py` | baut alles nach `dist/` |
 | `config.py` | **Basis-URL** (einzige Stelle) |
-| `src/data.py` | Inhalte: Rollen, ARGUS-Updates, ARGUS-Protokoll, Lagebericht, Regeln |
+| `src/data.py` | Inhalte: Rollen, ARGUS-Updates (als Bausteine je Anzahl), Aussagen, Ethik-Beobachtung, ARGUS-Protokoll, Lagebericht, Regeln |
+| `src/besetzung.py` | wer bei welcher Anzahl mitspielt und welcher Update-Text dann gilt |
 | `src/orte.py` | Räume der Pläne und welche Zeitangabe einer Rolle in welchem Raum spielt |
 | `src/laufwege.py` | Laufwege aller Personen 22:20–23:10 für den Zeitschieber der Lösung |
 | `LOESUNG.md` | Lösung (erscheint nur im Lehrkraft-Bereich) |
 | `src/build_*.py` | Spielseite, Grundrisse, Druckvorlagen, QR-Codes, Lehrkraft-Seite |
-| `src/worker.js` | Cloudflare Worker: Schnittstelle `/api/stand` für den Spielstand der laufenden Runde |
+| `src/worker.js` | Cloudflare Worker: Schnittstelle `/api/stand` für den Spielstand der laufenden Runde (Anzahl, ARGUS, Funk, Nachrichten, Spielende) |
 | `src/sw.js`, `src/_headers` | Offline-Betrieb, Sicherheits-Header |
 | `wrangler.jsonc` | Cloudflare-Einstellungen: Worker, statische Dateien aus `dist/`, Spielstand-Speicher |
 | `druck/` | fertiges Druck-PDF und Notfallmappe + Fingerabdruck (werden eingecheckt) |
 | `assets/fonts/` | Schriften (selbst gehostet, Lizenzen liegen bei) |
-| `tests/` | alle Codes, QR-Codes, Spielseite auf Handy-Größen, Steuerpult, Zeitschieber, Laufwege gegen die Rollentexte, beide PDFs, keine Lösung im öffentlichen Teil |
+| `tests/` | Lösbarkeit für jede Anzahl 8–25, alle Codes, QR-Codes, Spielseite auf Handy-Größen, Steuerpult, Zeitschieber, Laufwege gegen die Rollentexte, beide PDFs, keine Lösung im öffentlichen Teil |
 | `dist/` | Ergebnis (nicht eingecheckt) |
 
 ## Lokal bauen und testen
@@ -100,13 +101,24 @@ Was trotzdem gilt (und von den Tests geprüft wird): Die Spielseite verlinkt den
 
 Soll der Bereich später geschützt werden: Cloudflare Access kann den Pfad `/lehrkraft` hinter eine Anmeldung legen (Zero Trust → Access → Applications, eigene Anwendung nur für diesen Pfad, nicht den ganzen Worker sperren). Die Schnittstelle `/api/stand` müssen die Handys aber weiter erreichen. Damit Unbefugte dort nichts umschalten, bräuchte der Worker zusätzlich eine eigene Prüfung für Änderungen, z. B. eine PIN.
 
+## Variable Anzahl (8 bis 25)
+
+Rollen kommen in fester Reihenfolge dazu: bei 8 Personen N01–N08, dann N09 (Dahl), N10 (Torres), ab 11 Kap Frost K11 … K17, ab 18 die Ethik-Beobachtung B1 … B8 (spielt keine Figur, beobachtet bestimmte Personen und berichtet in der Diskussion). Eine Karte mit Nummer bis zur Anzahl ist dabei, alle anderen bleiben im Stapel.
+
+- Wer nicht mitspielt, gibt es in der Geschichte trotzdem. Dahl und Torres haben dann eine **Aussage**, die alle Handys unter „Personen“ zeigen (auch in der Notfallmappe).
+- Die ARGUS-Updates sind aus **Bausteinen** gebaut (`UPD[nr]["teile"]` in `src/data.py`, je Baustein „ab“ und „bis“ Anzahl). Hinweise fehlender Rollen wandern so zu anderen Rollen, z. B. bekommt Haller ohne Demir Anas Nachrichten im Klartext. `tests/test_besetzung.py` prüft für jede Anzahl, dass alle Hinweise auf die Täterin im Spiel sind.
+- Das Steuerpult speichert die Anzahl im Spielstand (`{"anzahl": 8–25}`). Die Handys zeigen damit die passenden Texte und warnen, wenn jemand eine Karte gezogen hat, die heute nicht gebraucht wird. ARGUS lässt sich erst freischalten, wenn die Anzahl eingestellt ist.
+- Ersatzcode ohne Netz: `eisbrecher-` und die Anzahl, z. B. `eisbrecher-14` (`eisbrecher` allein = 17).
+- Druckmaterial (14 Seiten): 25 Rollenkarten, Namensschilder, beide Pläne, Ermittlungsbogen, Beobachtungsbogen. Notfallmappe (35 Seiten): Rollenblätter, Aussagen, Beobachtungsaufträge, ARGUS-Protokoll, Update-Zettel; oben rechts auf jedem Zettel steht, für welche Anzahl er gilt.
+- Die Kartenverteilung im Lehrkraft-Bereich zeigt für jede Anzahl, welche Karten und Seiten gebraucht werden.
+
 ## Im Unterricht
 
-- **Vor der Stunde:** Lehrkraft-Bereich öffnen, im Steuerpult „Alles zurücksetzen“. Alle öffnen die Spielseite einmal im WLAN (QR-Code unter „Material“).
-- **Rollen:** Rollenkarten verdeckt ziehen, QR-Code scannen, Karten wieder einsammeln.
-- **ARGUS** (Minute 35): Variante wählen (10 Personen oder mit Kap Frost) und „Neue Infos freischalten“ drücken. Die Handys zeigen das Update innerhalb von etwa 5 Sekunden.
-- **Funkfenster, Nachrichten, Spielende:** ebenfalls im Steuerpult. Die Spieluhr erinnert nur, geschaltet wird immer per Knopf.
-- **Kein Netz:** gemeinsamer Ersatzcode für alle (`eisbrecher` mit Kap Frost, `eisbrecher-10` für 10 Personen). Fällt ein Handy ganz aus: Notfallmappe (Rollenblätter, ARGUS-Protokoll, Update-Zettel).
+- **Vor der Stunde:** Lehrkraft-Bereich öffnen, im Steuerpult „Alles zurücksetzen“, dann die **Anzahl** einstellen und „Übernehmen“. Alle öffnen die Spielseite einmal im WLAN (QR-Code unter „Material“).
+- **Rollen:** die Rollenkarten für die Anzahl (siehe „Kartenverteilung“) verdeckt ziehen, QR-Code scannen, Karten wieder einsammeln.
+- **ARGUS** (Minute 35): „Neue Infos freischalten“ drücken. Die Handys zeigen das Update zur eingestellten Anzahl innerhalb von etwa 5 Sekunden.
+- **Funkfenster, Nachrichten, Spielende:** ebenfalls im Steuerpult. Die Spieluhr erinnert nur, geschaltet wird immer per Knopf. Ohne Kap Frost (bis 10 Personen) gibt es keine Funkfenster.
+- **Kein Netz:** gemeinsamer Ersatzcode für alle (`eisbrecher-` und die Anzahl, das Steuerpult zeigt ihn an). Fällt ein Handy ganz aus: Notfallmappe (Rollenblätter, ARGUS-Protokoll, Update-Zettel).
 
 ## Offline-Betrieb
 
