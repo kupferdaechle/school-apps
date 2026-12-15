@@ -113,6 +113,7 @@ def main() -> None:
     sw = (ROOT / "src" / "sw.js").read_text("utf-8")
     write(DIST / "sw.js", sw.replace("__CACHE__", f"nordlicht-{version}").replace("__ASSETS__", json.dumps(assets)))
     shutil.copy2(ROOT / "src" / "_headers", DIST / "_headers")
+    write(DIST / "404.html", build_page.build_404(base_url))  # für Tippfehler in der Adresse
 
     # Lehrkraft-Bereich (nur hinter Cloudflare Access!)
     plans = build_plans.build()

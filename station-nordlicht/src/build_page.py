@@ -108,6 +108,40 @@ def build(base_url):
     return out
 
 
+def build_404(base_url):
+    """Fehlerseite für Adressen, die es nicht gibt (Cloudflare liefert sie mit Status 404)."""
+    out = NOT_FOUND
+    for k, v in {"%%FONT_FACES%%": FONT_FACES, "%%FAVICON%%": FAVICON, "%%BASE_URL%%": html.escape(base_url)}.items():
+        out = out.replace(k, v)
+    return out
+
+
+NOT_FOUND = r'''<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adresse nicht gefunden · Station Nordlicht</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#07131f">
+<link rel="icon" href="%%FAVICON%%">
+<style>
+%%FONT_FACES%%
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#07131f;color:#e8f1f7;font:18px/1.55 Barlow,system-ui,sans-serif;padding:24px;box-sizing:border-box}
+main{max-width:520px}
+h1{font:700 clamp(34px,8vw,48px)/1.05 "Barlow Condensed",Barlow,sans-serif;margin:0 0 12px}
+p{margin:0 0 14px;color:#bfe3f2}
+code{font-family:"IBM Plex Mono",monospace;background:#0e2235;border-radius:6px;padding:1px 6px;color:#e8f1f7;word-break:break-all}
+a{display:inline-block;margin-top:8px;padding:12px 20px;border-radius:8px;background:#5fe0b0;color:#04211a;font-weight:600;text-decoration:none}
+</style></head><body><main>
+<h1>Diese Adresse gibt es nicht</h1>
+<p>Bitte prüfe die Adresse oben in der Adresszeile: alles kleingeschrieben, ohne Leerzeichen und ohne Umlaute.</p>
+<p>Angekommen bist du hier: <code id="u"></code></p>
+<a href="%%BASE_URL%%">Zur Spielseite</a>
+</main>
+<script>document.getElementById('u').textContent=location.href</script>
+</body></html>
+'''
+
+
 TEMPLATE = r'''<!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

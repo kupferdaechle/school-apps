@@ -1,6 +1,8 @@
 """Spielseite: lädt ohne fremde Server, läuft offline, passt auf Handy und Tablet."""
 import pytest
 
+from conftest import ROOT
+
 
 def open_page(browser, server, hash_="", **ctx):
     context = browser.new_context(**ctx)
@@ -67,3 +69,28 @@ def test_mobil_und_tablet_ohne_querscrollen(browser, server, devices, device):
     assert errors == []
     context.close()
 
+
+
+def test_falsche_adresse_zeigt_fehlerseite_statt_code_abfrage(browser, server):
+    """Nach dem ersten Besuch liefert der Service Worker nur die Startseite aus dem
+    Speicher. Ein Tippfehler (z. B. lehrkräfte statt lehrkraft) darf nicht still
+    die Spielseite mit der Code-Abfrage zeigen."""
+    context, page, _errors, _ = open_page(browser, server)
+    page.evaluate("navigator.serviceWorker.ready.then(() => true)")
+    page.reload()
+    assert page.evaluate("!!navigator.serviceWorker.controller")
+    for pfad in ["lehrkräfte/", "lehrerkraft/", "Lehrer", "index.htm"]:
+        antwort = page.goto(server + pfad)
+        assert antwort.status == 404, pfad
+        assert page.locator("h1").inner_text() == "Diese Adresse gibt es nicht", pfad
+        assert page.locator("#c").count() == 0, pfad
+    # Die Startseite kommt weiter aus dem Speicher, auch mit Zusatz aus Messengern
+    context.set_offline(True)
+    page.goto(server + "?von=messenger")
+    assert page.locator("#c").count() == 1
+    context.close()
+
+
+def test_cloudflare_liefert_die_fehlerseite(dist):
+    assert "Diese Adresse gibt es nicht" in (dist / "404.html").read_text("utf-8")
+    assert '"not_found_handling": "404-page"' in (ROOT / "wrangler.jsonc").read_text("utf-8")

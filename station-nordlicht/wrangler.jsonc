@@ -6,7 +6,9 @@
 	"name": "station-nordlicht",
 	"compatibility_date": "2026-12-01",
 	"assets": {
-		"directory": "./dist"
+		"directory": "./dist",
+		// Unbekannte Adressen (z. B. Tippfehler) bekommen dist/404.html mit Status 404.
+		"not_found_handling": "404-page"
 	},
 	// Hauptadresse station-nordlicht.<konto>.workers.dev einschalten.
 	"workers_dev": true,

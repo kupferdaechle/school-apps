@@ -46,6 +46,12 @@ self.addEventListener("fetch", (e) => {
   const rel = url.pathname.slice(SCOPE.pathname.length).toLowerCase();
   if (rel.startsWith("lehrkraft") || rel.startsWith("cdn-cgi")) return;
 
-  if (req.mode === "navigate") return cacheFirst(e, HOME);
+  // Nur die Startseite kommt aus dem Speicher. Jede andere Adresse geht ans
+  // Netz, auch ein Tippfehler wie "lehrkräfte": Der bekommt dort die
+  // Fehlerseite statt stillschweigend die Spielseite mit der Code-Abfrage.
+  if (req.mode === "navigate") {
+    if (rel === "" || rel === "index.html") return cacheFirst(e, HOME);
+    return;
+  }
   if (ASSETS.some((a) => new URL(a, SCOPE).pathname === url.pathname)) return cacheFirst(e, url.href);
 });
