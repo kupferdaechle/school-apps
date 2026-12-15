@@ -1,9 +1,11 @@
 """Gemeinsame Test-Hilfen: frischer Build, lokaler Server wie Cloudflare, Browser."""
 import functools
 import http.server
+import json
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -33,7 +35,38 @@ def matches(pattern, path):
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    """Statische Dateien wie Cloudflare, dazu /api/stand wie src/worker.js."""
     rules = []
+    stand = {"argus": None, "zeit": None}
+
+    def _json(self, code, data):
+        body = json.dumps(data).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path.split("?", 1)[0] == "/api/stand":
+            return self._json(200, Handler.stand)
+        return super().do_GET()
+
+    def do_POST(self):
+        if self.path.split("?", 1)[0] != "/api/stand":
+            return self.send_error(404)
+        if not self.headers.get("Content-Type", "").startswith("application/json"):
+            return self._json(415, "JSON erwartet")
+        try:
+            daten = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"null")
+            argus = daten["argus"]
+        except (ValueError, KeyError, TypeError):
+            return self._json(400, "JSON erwartet")
+        if argus not in (None, "u", "v"):
+            return self._json(400, 'argus muss "u", "v" oder null sein')
+        Handler.stand = {"argus": argus, "zeit": int(time.time() * 1000) if argus else None}
+        return self._json(200, Handler.stand)
 
     def end_headers(self):
         path = self.path.split("?", 1)[0].split("#", 1)[0]

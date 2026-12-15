@@ -1,15 +1,26 @@
-// Cloudflare Workers: liefert dist/ als statische Website aus (kein eigener Code).
+// Cloudflare Workers: liefert dist/ als statische Website aus. Eigener Code
+// (src/worker.js) läuft nur für /api/*: der Spielstand für die Live-Freischaltung.
 // Gebaut wird vorher mit `python build.py` (Build command in Workers Builds),
 // hochgeladen mit `npx wrangler deploy` (Deploy command).
 {
 	// Muss genau dem Namen des Workers im Cloudflare-Dashboard entsprechen.
 	"name": "station-nordlicht",
+	"main": "src/worker.js",
 	"compatibility_date": "2026-12-01",
 	"assets": {
 		"directory": "./dist",
+		"binding": "ASSETS",
+		// Nur die Schnittstelle /api/... startet den Worker; alles andere sind Dateien.
+		"run_worker_first": ["/api/*"],
 		// Unbekannte Adressen (z. B. Tippfehler) bekommen dist/404.html mit Status 404.
 		"not_found_handling": "404-page"
 	},
+	// Spielstand (ARGUS freigeschaltet oder nicht) in einem Durable Object mit
+	// SQLite-Speicher; das gibt es auch im kostenlosen Workers-Tarif.
+	"durable_objects": {
+		"bindings": [{ "name": "SPIELSTAND", "class_name": "Spielstand" }]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Spielstand"] }],
 	// Hauptadresse station-nordlicht.<konto>.workers.dev einschalten.
 	"workers_dev": true,
 	// Keine Vorschau-/Versions-Adressen: Dort läge sonst ein zweiter,

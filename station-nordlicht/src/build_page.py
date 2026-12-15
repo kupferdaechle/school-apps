@@ -277,6 +277,11 @@ h4.sigc{color:var(--sig)}
 .end{margin-top:22px;padding:16px;border-radius:12px;background:var(--bg2);font-weight:600}
 .off{background:#020a12;border:1px dashed var(--sig);border-radius:12px;padding:18px}
 .off h2{font-size:30px;color:var(--sig);margin-bottom:8px}
+/* Hinweis, sobald ARGUS freigeschaltet wird */
+.toast{position:fixed;left:12px;right:12px;bottom:calc(var(--tabh) + 12px + env(safe-area-inset-bottom));z-index:11;max-width:736px;margin:0 auto;
+ display:flex;align-items:center;justify-content:space-between;gap:12px;background:#2a1408;border:2px solid var(--sig);border-radius:12px;padding:12px 14px;box-shadow:0 8px 30px rgba(0,0,0,.55)}
+.toast b{display:block;color:var(--sig);font:700 22px/1.1 "Barlow Condensed",Barlow,sans-serif}
+.toast button{flex:none;padding:10px 16px;min-height:44px;border-radius:8px;border:0;background:var(--sig);color:#20100a;font-weight:600;cursor:pointer}
 </style></head><body>
 
 <main>
@@ -333,6 +338,7 @@ h4.sigc{color:var(--sig)}
 <div id="p-argus" role="tabpanel" aria-labelledby="t-argus" hidden><div class="w pt" id="argus-in" aria-live="polite"></div></div>
 </main>
 
+<div class="toast" id="toast" role="status" hidden><div><b>ARGUS ist wieder online</b>Neue Infos für dich</div><button type="button" data-tab="argus">Ansehen</button></div>
 <nav class="tabs" role="tablist" aria-label="Bereiche">%%TABS%%</nav>
 
 <script>
@@ -344,7 +350,8 @@ const TABS=['lage','rolle','plan','personen','argus'];
 const PLAN_VON={'Nordlicht':'nordlicht','Kap Frost':'kapfrost'};
 const PIN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg>';
 const err=$('e'),inp=$('c'),RUHIG=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const st={r:null,u:null,k:null,t:'lage',p:null,raum:null,sa:false};
+// r Rolle · u ARGUS frei · k Variante (u/v) · live: live freigeschaltet (sonst per Server-Code)
+const st={r:null,u:null,k:null,live:false,t:'lage',p:null,raum:null,sa:false};
 function save(){try{sessionStorage.setItem('nordlicht',JSON.stringify(st))}catch(x){}}
 
 const chips=ids=>ids&&ids.length?'<span class="wo">'+ids.filter(id=>D.raeume[id]).map(id=>
@@ -463,7 +470,7 @@ function waehle(id,vonAussen){
 /* ---------- Reiter ---------- */
 function show(t,ohneScroll){
  if(!TABS.includes(t))t='lage';
- st.t=t;if(t==='argus'&&st.r&&st.u)st.sa=true;
+ st.t=t;if(t==='argus'&&st.r&&st.u){st.sa=true;$('toast').hidden=true}
  TABS.forEach(k=>{$('p-'+k).hidden=k!==t;const b=$('t-'+k);b.setAttribute('aria-selected',String(k===t));b.tabIndex=k===t?0:-1});
  save();badges();
  if(t==='plan')drawPlan();
@@ -475,16 +482,39 @@ function use(raw,start){
  const c=String(raw||'').trim().toLowerCase().replace(/^#/,'').replace(/\s+/g,'-');
  if(!c)return;
  const m=D.codes[c];
- if(!m){err.textContent='Diesen Code gibt es nicht. Prüfe die Schreibweise auf deiner Karte.';show('lage');return}
+ if(!m){err.textContent='Diesen Code gibt es nicht. Prüfe die Schreibweise auf deiner Karte.';show('lage');frage();return}
  err.textContent='';
  const vorher=[st.r,st.u,st.k].join();
- if(m[0]==='r'){if(st.r!==m[1]){st.u=null;st.k=null;st.p=null;st.sa=false}st.r=m[1]}
- else{if(st.r!==m[1]||!st.u||st.k!==m[0]){st.sa=false;st.p=null}st.r=m[1];st.u=true;st.k=m[0]}
+ if(m[0]==='r'){if(st.r!==m[1]){st.u=null;st.k=null;st.live=false;st.p=null;st.sa=false}st.r=m[1]}
+ else{if(st.r!==m[1]||!st.u||st.k!==m[0]){st.sa=false;st.p=null}st.r=m[1];st.u=true;st.k=m[0];st.live=false}
  save();render();inp.value='';
  // Neu laden mit demselben Code in der Adresse: im zuletzt offenen Reiter bleiben
  if(start&&vorher===[st.r,st.u,st.k].join())show(st.t,true);
  else show(m[0]==='r'?'rolle':'argus');
+ frage();
 }
+
+/* ---------- Live-Freischaltung von ARGUS ---------- */
+// Fragt /api/stand (src/worker.js) alle 5 s ab, nach der Freischaltung alle 20 s.
+let warte=null;
+function anwenden(s){
+ if(!st.r)return;
+ if(s&&(s.argus==='u'||s.argus==='v')){
+  const k=s.argus==='v'&&D.roles[st.r].v?'v':'u';
+  if(st.u&&st.live&&st.k===k)return;
+  const neu=!st.u;
+  st.u=true;st.k=k;st.live=true;if(neu)st.sa=st.t==='argus';
+  save();render();
+  if(neu&&st.t!=='argus'){$('toast').hidden=false;try{navigator.vibrate&&navigator.vibrate([120,80,120])}catch(x){}}
+ }else if(st.live){st.u=null;st.k=null;st.live=false;st.sa=false;save();render();$('toast').hidden=true}
+}
+async function frage(){
+ clearTimeout(warte);
+ if(st.r&&!document.hidden&&navigator.onLine!==false){try{const r=await fetch('api/stand',{cache:'no-store'});if(r.ok)anwenden(await r.json())}catch(x){}}
+ warte=setTimeout(frage,st.u&&st.live?20000:5000);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)frage()});
+addEventListener('online',frage);
 
 $('f').addEventListener('submit',e=>{e.preventDefault();use(inp.value)});
 document.addEventListener('click',e=>{
@@ -506,8 +536,8 @@ document.querySelectorAll('.planbox [data-raum]').forEach(el=>{
 
 try{const s=JSON.parse(sessionStorage.getItem('nordlicht')||'null');if(s&&(!s.r||D.roles[s.r])){Object.assign(st,s)}}catch(x){}
 render();
-if(location.hash.length>1)use(decodeURIComponent(location.hash.slice(1)),true);
-else show(st.t,true);
+if(location.hash.length>1)use(decodeURIComponent(location.hash.slice(1)),true);  // fragt danach selbst nach
+else{show(st.t,true);frage()}
 addEventListener('hashchange',()=>use(decodeURIComponent(location.hash.slice(1))));
 }
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));

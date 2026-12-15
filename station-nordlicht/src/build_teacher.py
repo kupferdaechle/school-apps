@@ -16,7 +16,7 @@ from data import ROLES
 from build_page import FAVICON
 
 DAUER = 90
-SERVER_MIN = 35  # ARGUS-Server-Karten austeilen
+SERVER_MIN = 35  # ARGUS freischalten (Knopf oben im Lehrkraft-Bereich)
 FUNK = [20, 25, 30, 40, 45, 50, 55]  # Funkfenster: jeweils 1 Minute ab dieser Minute (nur mit Kap Frost)
 
 # (von, bis, Phase, Was passiert)
@@ -32,8 +32,9 @@ ABLAUF = [
      "Freie Befragung in der Ich-Form, Ermittlungsbogen ausfüllen. "
      "Mit Kap Frost: Funkfenster in Min. 20, 25 und 30, jeweils 1 Minute."),
     (35, 40, "ARGUS ist online",
-     "Server-Karten austeilen (aurora-… im Spiel mit Kap Frost, argus-… im 10er-Spiel). "
-     "Alle öffnen ihr Update auf derselben Seite und lesen Protokoll und neue Hinweise."),
+     "Oben bei „Neue Infos freischalten“ den Knopf drücken: Alle Handys zeigen dann das ARGUS-Protokoll "
+     "und die neuen Hinweise. Wer kein Netz hat, bekommt seine Server-Karte (aurora-… im Spiel mit Kap Frost, "
+     "argus-… im 10er-Spiel). Alle lesen Protokoll und neue Hinweise."),
     (40, 60, "Runde 2: Befragung mit Protokoll",
      "Weiter ermitteln, jetzt mit dem ARGUS-Protokoll. "
      "Mit Kap Frost: Funkfenster in Min. 40, 45, 50 und 55, jeweils 1 Minute."),
@@ -306,13 +307,36 @@ small{color:var(--mute)}
 .ctl label{display:flex;align-items:center;gap:6px;padding:0 6px}
 #uhr:fullscreen{padding:5vh 6vw;border-radius:0;overflow:auto}
 @media (prefers-reduced-motion:reduce){.funk.on{animation:none}}
+/* Freischalten */
+#live{border:2px solid var(--aur)}
+.wahl{border:0;padding:0;margin:10px 0;display:flex;flex-wrap:wrap;gap:8px 12px}
+.wahl legend{font-weight:600;margin-bottom:6px;padding:0}
+.wahl label{display:flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;cursor:pointer;min-height:44px}
+.wahl input{width:20px;height:20px;margin:0}
+.btn.big{background:var(--aur);font-size:20px;padding:14px 24px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.lvst{font-weight:600;padding:10px 12px;border-radius:8px;background:#e3eef5}
+.lvst.an{background:#dff7ee;color:#0b5a40}
+.lvst.aus{background:#fde8df;color:#8a2c0b}
 @media print{nav,#uhr,.btn{display:none}section{break-inside:avoid;border:0;padding:0}body{background:#fff}}
 </style></head><body>
 <header class="top"><div class="w"><span class="lock">Nur für Lehrkräfte · geschützt</span>
 <h1>Station Nordlicht · Spielleitung</h1>
 <p>Krimi-Rollenspiel „Tod im Eis“ · Ethik Oberstufe · Doppelstunde · 10 oder 11–17 Personen</p></div></header>
-<nav aria-label="Abschnitte"><div class="w"><a href="#material">Material</a><a href="#ablauf">Ablauf</a><a href="#uhr">Spieluhr</a><a href="#verteilung">Kartenverteilung</a><a href="#loesung">Lösung</a><a href="#codes">Codes</a></div></nav>
+<nav aria-label="Abschnitte"><div class="w"><a href="#live">Freischalten</a><a href="#material">Material</a><a href="#ablauf">Ablauf</a><a href="#uhr">Spieluhr</a><a href="#verteilung">Kartenverteilung</a><a href="#loesung">Lösung</a><a href="#codes">Codes</a></div></nav>
 <main>
+
+<section id="live"><h2>Neue Infos freischalten</h2>
+<p>Ein Knopfdruck schaltet ARGUS auf allen Handys frei: Protokoll, „Neu nur für dich“ und das neue Ziel. Die Handys fragen alle 5 Sekunden nach.</p>
+<fieldset class="wahl"><legend>Wie viele spielen mit?</legend>
+<label><input type="radio" name="var" value="v"> 10 Personen · nur Nordlicht</label>
+<label><input type="radio" name="var" value="u"> 11–17 Personen · mit Kap Frost</label>
+</fieldset>
+<p><button class="btn big" id="lv-go" disabled>Neue Infos freischalten</button></p>
+<p class="lvst" id="lv-st" role="status" aria-live="polite">Verbinde mit dem Server …</p>
+<p><button class="btn alt" id="lv-reset" disabled>Zurücksetzen für die nächste Runde</button></p>
+<p><small>Vor jeder Stunde zurücksetzen. Handys ohne Netz bekommen ihre Server-Karte aus dem Druck-PDF.</small></p>
+</section>
 
 <section id="material"><h2>Material</h2>
 <div class="grid">
@@ -377,6 +401,36 @@ small{color:var(--mute)}
 </main>
 
 <script>
+// Freischalten: setzt den Spielstand im Worker (src/worker.js, /api/stand)
+(()=>{
+const $=id=>document.getElementById(id),API="../api/stand",NAME={u:"mit Kap Frost",v:"nur Nordlicht (10 Personen)"};
+let stand=null,ok=false,busy=false;
+const wahl=()=>{const r=document.querySelector('input[name="var"]:checked');return r?r.value:null};
+function zeige(){
+ const an=!!(stand&&stand.argus),st=$("lv-st");
+ document.querySelectorAll('input[name="var"]').forEach(r=>{r.disabled=an||busy;if(an)r.checked=r.value===stand.argus});
+ $("lv-go").disabled=busy||!ok||an||!wahl();
+ $("lv-go").textContent=an?"Freigeschaltet ✓":"Neue Infos freischalten";
+ $("lv-reset").disabled=busy||!ok||!an;
+ st.className="lvst"+(!ok?" aus":an?" an":"");
+ if(!ok)st.textContent="Keine Verbindung zum Server. Bitte das Netz prüfen.";
+ else if(an){const t=new Date(stand.zeit).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
+  st.textContent=`Freigeschaltet um ${t} Uhr · ${NAME[stand.argus]}. Alle Handys mit Netz zeigen jetzt die neuen Infos.`}
+ else st.textContent=wahl()?"ARGUS ist noch offline. Bereit zum Freischalten.":"ARGUS ist noch offline. Bitte zuerst auswählen, wie viele mitspielen.";
+}
+async function laden(){if(busy)return;try{const r=await fetch(API,{cache:"no-store"});if(!r.ok)throw 0;stand=await r.json();ok=true}catch(e){ok=false}zeige()}
+async function setzen(argus){
+ busy=true;zeige();
+ try{const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({argus})});
+  if(!r.ok)throw 0;stand=await r.json();ok=true}
+ catch(e){alert("Das hat nicht geklappt. Bitte das Netz prüfen und noch einmal versuchen.")}
+ busy=false;zeige();
+}
+document.querySelectorAll('input[name="var"]').forEach(r=>r.onchange=zeige);
+$("lv-go").onclick=()=>{const w=wahl();if(w&&confirm(`Neue Infos jetzt auf allen Handys freischalten (${NAME[w]})?`))setzen(w)};
+$("lv-reset").onclick=()=>{if(confirm("Freischaltung zurücknehmen? Die Handys zeigen ARGUS dann wieder als offline. Das ist für die nächste Runde gedacht."))setzen(null)};
+laden();setInterval(laden,5000);
+})();
 (()=>{
 const P=%%PLAN_JSON%%, KEY="nordlicht-spieluhr", $=id=>document.getElementById(id);
 let s={start:null,off:0,kf:true,snd:true};
@@ -406,7 +460,7 @@ function tick(){
  const fk=$("fk");let st="",txt="",cls="funk";
  const open=s.kf?P.funk.find(f=>m>=f&&m<f+1):undefined;
  if(open!==undefined){st="f"+open;cls+=" on";txt=`FUNKFENSTER OFFEN · noch ${fmt((open+1)*60000-t)}`}
- else if(m>=P.server&&m<P.server+1){st="srv";cls+=" srv";txt="ARGUS ist online: jetzt Server-Karten austeilen"}
+ else if(m>=P.server&&m<P.server+1){st="srv";cls+=" srv";txt="ARGUS ist online: jetzt oben „Neue Infos freischalten“ drücken"}
  else{const nx=s.kf?P.funk.find(f=>f>m):undefined;
   txt=nx!==undefined?`Funk geschlossen · nächstes Funkfenster in ${fmt(nx*60000-t)}`:(s.start||t?(s.kf?"Keine Funkfenster mehr":"Spiel ohne Kap Frost: keine Funkfenster"):"Start drücken, sobald die Stunde beginnt.")}
  fk.className=cls;fk.textContent=txt;
