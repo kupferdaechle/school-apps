@@ -1,5 +1,7 @@
-"""Jeder Code aus data.py öffnet auf der Spielseite das Richtige, und alle
-QR-Codes im Druck-PDF zeigen auf genau diese Codes unter der Basis-URL."""
+"""Jeder Code aus data.py öffnet auf der Spielseite das Richtige, und die
+17 QR-Codes im Druck-PDF zeigen auf die Rollencodes unter der Basis-URL.
+Die ARGUS-Einzelcodes (aurora-/argus-) bleiben gültig, damit alte Ausdrucke
+weiter funktionieren; gedruckt werden sie nicht mehr."""
 import pytest
 
 import config
@@ -109,7 +111,8 @@ def qr_codes_im_pdf(pdf_path):
 def test_qr_codes_im_druck_pdf(dist, page, server):
     base = config.base_url()
     funde = qr_codes_im_pdf(dist / "lehrkraft" / "Druckmaterial_Station_Nordlicht.pdf")
-    assert len(funde) == 44, f"{len(funde)} statt 44 QR-Codes gefunden"
+    rollen = {c for c, (_n, art) in CODES.items() if art == "r"}
+    assert len(funde) == 17, f"{len(funde)} statt 17 QR-Codes gefunden (nur Rollenkarten, keine Server-Karten mehr)"
 
     codes = []
     for seite, url, seitentext in funde:
@@ -120,4 +123,4 @@ def test_qr_codes_im_druck_pdf(dist, page, server):
         codes.append(code)
         # Die QR-Adresse auf den lokalen Server umbiegen und dort öffnen
         pruefe(page, server + "#" + code, code)
-    assert sorted(codes) == sorted(CODES), "Nicht jeder Code hat genau einen QR-Code"
+    assert sorted(codes) == sorted(rollen), "Nicht jede Rolle hat genau einen QR-Code"

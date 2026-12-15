@@ -172,11 +172,9 @@ def verteilung(pages_info):
 
     # 10 Personen
     rk, rk_rest = seiten(pages_info, "Rollenkarten", nord)
-    sk, _ = seiten(pages_info, "Server-Karten argus-", nord)
     ns, ns_rest = seiten(pages_info, "Namensschilder", nord)
     t10 = "".join([
         zeile("Rollenkarten N01–N10", seitentext(rk), f"{', '.join(rk_rest)} beiseitelegen" if rk_rest else ""),
-        zeile("Server-Karten <b>argus-…</b> (10er)", seitentext(sk), "erst bei Min. 35 austeilen"),
         zeile("Namensschilder N01–N10", seitentext(ns), ""),
         zeile("Grundriss Station Nordlicht", seitentext(seite_von(pages_info, "Grundriss Station")), "für jede Kleingruppe"),
         zeile("Ermittlungsbogen", seitentext(seite_von(pages_info, "Ermittlungsbogen")), "für jede Kleingruppe"),
@@ -185,11 +183,9 @@ def verteilung(pages_info):
     # 11–17 Personen
     alle = nord + kap_all
     rk, _ = seiten(pages_info, "Rollenkarten", alle)
-    sk, _ = seiten(pages_info, "Server-Karten aurora-", alle)
     ns, _ = seiten(pages_info, "Namensschilder", alle)
     t17 = "".join([
         zeile("Rollenkarten N01–N10 + Kap Frost laut Tabelle", seitentext(rk), "nicht benötigte K-Karten beiseitelegen"),
-        zeile("Server-Karten <b>aurora-…</b> (mit Kap Frost)", seitentext(sk), "für alle, auch Nordlicht; erst bei Min. 35"),
         zeile("Namensschilder", seitentext(ns), ""),
         zeile("Grundriss Station Nordlicht", seitentext(seite_von(pages_info, "Grundriss Station")), "Nordlicht-Kleingruppen + 1× Kap Frost"),
         zeile("Grundriss Außencamp Kap Frost", seitentext(seite_von(pages_info, "Grundriss Außencamp")), "Kap-Frost-Gruppe"),
@@ -260,7 +256,8 @@ def zeitschieber(loesung_md):
     return daten, svg
 
 
-def build(base_url, loesung_md, pages_info, pdf_name, pdf_kb, plan_files, qr_zip, qr_csv):
+def build(base_url, loesung_md, pages_info, pdf_name, pdf_kb, plan_files, qr_zip, qr_csv, notfall):
+    """notfall: (Dateiname, Seitenzahl, KB) der Notfallmappe."""
     ablauf_rows = "".join(
         f"<tr><td class='nw'>{a}–{b}</td><td><b>{esc(t)}</b><br>{esc(d)}"
         + ("<ul class='imp'>" + "".join(f"<li>{esc(q)}</li>" for q in IMPULSE) + "</ul>" if t == "Freie Diskussion" else "")
@@ -282,6 +279,8 @@ def build(base_url, loesung_md, pages_info, pdf_name, pdf_kb, plan_files, qr_zip
         "%%QR_ZIP%%": esc(qr_zip),
         "%%QR_CSV%%": esc(qr_csv),
         "%%PDF_INFO%%": f"{len(pages_info)} Seiten A4, {pdf_kb} KB",
+        "%%NOTFALL%%": esc(notfall[0]),
+        "%%NOTFALL_INFO%%": f"{notfall[1]} Seiten A4, {notfall[2]} KB",
         "%%PLANS%%": plans_html,
         "%%ABLAUF%%": ablauf_rows,
         "%%T10%%": t10,
@@ -487,9 +486,13 @@ small{color:var(--mute)}
 <section id="material"><h2>Material</h2>
 <div class="grid">
 <div><h3 style="margin-top:0">Druck-PDF</h3>
-<p>Rollenkarten mit QR-Code, Server-Karten (aurora-… und argus-…), Namensschilder, Grundrisse und Ermittlungsbogen.<br><small>%%PDF_INFO%%</small></p>
+<p>Rollenkarten mit QR-Code, Namensschilder, Grundrisse und Ermittlungsbogen.<br><small>%%PDF_INFO%%</small></p>
 <p><a class="btn" href="%%PDF%%" download>Druck-PDF herunterladen</a></p>
 <p><small>Einseitig in Farbe drucken, Karten an den gestrichelten Linien schneiden.</small></p></div>
+<div><h3 style="margin-top:0">Notfallmappe</h3>
+<p>Falls Handys oder Netz ausfallen: alle Rollenblätter im Volltext, Lagebericht, ARGUS-Protokoll und die Update-Zettel beider Varianten.<br><small>%%NOTFALL_INFO%%</small></p>
+<p><a class="btn alt" href="%%NOTFALL%%" download>Notfallmappe herunterladen</a></p>
+<p><small>Einmal drucken und mitnehmen. Auf dem Deckblatt steht, was in welchem Fall hilft.</small></p></div>
 <div><h3 style="margin-top:0">QR-Codes der Rollen</h3>
 <p>Die 17 festen QR-Codes einzeln als SVG-Dateien, dazu eine Liste mit Rolle, Code und Link (CSV für Excel).</p>
 <p><a class="btn" href="%%QR_ZIP%%" download>QR-Codes als ZIP</a></p>
@@ -544,7 +547,7 @@ small{color:var(--mute)}
 <section id="codes"><h2>Alle Codes</h2>
 <p><small>Zum Nachdrucken verlorener Karten oder zum Testen: Ein Klick öffnet die Spielseite mit diesem Code in einem neuen Tab.</small></p>
 <p class="ersatz">Ersatzcode für alle Rollen (ARGUS ohne Netz): <code>%%ERSATZ_U%%</code> mit Kap Frost · <code>%%ERSATZ_V%%</code> 10 Personen</p>
-<div class="tablewrap"><table><thead><tr><th>Nr.</th><th>Rolle</th><th>Rollencode</th><th>Server (mit Kap Frost)</th><th>Server (10er)</th></tr></thead><tbody>%%CODES%%</tbody></table></div>
+<div class="tablewrap"><table><thead><tr><th>Nr.</th><th>Rolle</th><th>Rollencode</th><th>ARGUS einzeln (mit Kap Frost)</th><th>ARGUS einzeln (10er)</th></tr></thead><tbody>%%CODES%%</tbody></table></div>
 </section>
 </main>
 

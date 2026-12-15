@@ -2,12 +2,12 @@
 """Baut die komplette Website nach dist/.
 
     python build.py            normaler Build (auch auf Cloudflare)
-    python build.py --pdf-neu  Druck-PDF auf jeden Fall neu erzeugen
+    python build.py --pdf-neu  beide PDFs auf jeden Fall neu erzeugen
 
-Das Druck-PDF braucht einen Browser (Playwright/Chromium). Deshalb liegt das
-fertige PDF im Repository unter druck/, zusammen mit einem Fingerabdruck der
-Druckvorlage (Basis-URL + alle Karteninhalte). Passt der Fingerabdruck, wird
-das PDF nur kopiert. Passt er nicht (z. B. neue Basis-URL), wird es neu
+Druck-PDF und Notfallmappe brauchen einen Browser (Playwright/Chromium).
+Deshalb liegen die fertigen PDFs im Repository unter druck/, zusammen mit einem
+Fingerabdruck ihrer Druckvorlagen (Basis-URL + alle Inhalte). Passt der
+Fingerabdruck, wird das PDF nur kopiert. Passt er nicht (z. B. neue Basis-URL), wird es neu
 erzeugt; ohne Browser bricht der Build mit einer Anleitung ab, damit nie
 QR-Codes mit einer falschen Adresse veröffentlicht werden.
 """
@@ -32,6 +32,7 @@ DIST = ROOT / "dist"
 TMP = ROOT / "build"  # Zwischendateien, nicht im Repository
 DRUCK = ROOT / "druck"
 PDF_NAME = "Druckmaterial_Station_Nordlicht.pdf"
+NOTFALL_NAME = "Notfallmappe_Station_Nordlicht.pdf"
 FINGERPRINT = DRUCK / "fingerabdruck.json"
 TEACHER = "lehrkraft"
 PLAN_FILES = {"nordlicht": "Grundriss_Station_Nordlicht.svg", "kapfrost": "Grundriss_Kap_Frost.svg"}
@@ -47,13 +48,14 @@ def write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
-def ensure_pdf(print_html: str, base_url: str, force: bool) -> Path:
+def ensure_pdf(print_html: str, base_url: str, force: bool, name: str = PDF_NAME,
+               key: str = "druckvorlage_sha256") -> Path:
     """Sorgt dafür, dass druck/ ein PDF enthält, das genau zu print_html passt."""
-    pdf = DRUCK / PDF_NAME
+    pdf = DRUCK / name
     digest = sha256(print_html)
     old = json.loads(FINGERPRINT.read_text("utf-8")) if FINGERPRINT.exists() else {}
-    if not force and pdf.exists() and old.get("druckvorlage_sha256") == digest:
-        print(f"  Druck-PDF ist aktuell (QR-Codes → {base_url})")
+    if not force and pdf.exists() and old.get(key) == digest:
+        print(f"  {name} ist aktuell (QR-Codes → {base_url})")
         return pdf
 
     if force:
@@ -64,9 +66,9 @@ def ensure_pdf(print_html: str, base_url: str, force: bool) -> Path:
         reason = f"Basis-URL geändert: {old.get('base_url')} → {base_url}"
     else:
         reason = "Karteninhalte oder Layout geändert"
-    print(f"  Druck-PDF wird neu erzeugt ({reason}) …")
+    print(f"  {name} wird neu erzeugt ({reason}) …")
 
-    html_file = TMP / "print.html"
+    html_file = TMP / (Path(name).stem + ".html")
     write(html_file, print_html)
     try:
         import pdf as pdfmod
@@ -74,7 +76,7 @@ def ensure_pdf(print_html: str, base_url: str, force: bool) -> Path:
         pdfmod.html_to_pdf(html_file, pdf)
     except Exception as exc:  # Playwright fehlt oder kein Browser
         raise SystemExit(
-            f"\nFEHLER: Das Druck-PDF muss neu erzeugt werden ({reason}),\n"
+            f"\nFEHLER: {name} muss neu erzeugt werden ({reason}),\n"
             f"aber hier steht kein Browser zur Verfügung: {exc}\n\n"
             "So geht's lokal:\n"
             "  pip install -r requirements-dev.txt\n"
@@ -82,8 +84,9 @@ def ensure_pdf(print_html: str, base_url: str, force: bool) -> Path:
             "  python build.py\n"
             "Danach den Ordner druck/ committen und pushen.\n"
         )
-    write(FINGERPRINT, json.dumps({"base_url": base_url, "druckvorlage_sha256": digest}, indent=2) + "\n")
-    print(f"  Druck-PDF neu erzeugt: {pdf.relative_to(ROOT)}")
+    old.update({"base_url": base_url, key: digest})
+    write(FINGERPRINT, json.dumps(old, indent=2, sort_keys=True) + "\n")
+    print(f"  PDF neu erzeugt: {pdf.relative_to(ROOT)}")
     return pdf
 
 
@@ -115,13 +118,16 @@ def main() -> None:
     shutil.copy2(ROOT / "src" / "_headers", DIST / "_headers")
     write(DIST / "404.html", build_page.build_404(base_url))  # für Tippfehler in der Adresse
 
-    # Lehrkraft-Bereich (nur hinter Cloudflare Access!)
+    # Lehrkraft-Bereich (nicht verlinkt; Lösungen stehen nur hier)
     plans = build_plans.build()
     for key, name in PLAN_FILES.items():
         write(DIST / TEACHER / name, plans[key])
     print_html, pages = build_print.build(base_url, plans, build_print.font_css(FONTS / "druck"))
     pdf = ensure_pdf(print_html, base_url, args.pdf_neu)
     shutil.copy2(pdf, DIST / TEACHER / PDF_NAME)
+    notfall_html, notfall_pages = build_print.build_notfall(build_print.font_css(FONTS / "druck"))
+    notfall = ensure_pdf(notfall_html, base_url, args.pdf_neu, NOTFALL_NAME, "notfallmappe_sha256")
+    shutil.copy2(notfall, DIST / TEACHER / NOTFALL_NAME)
     # Die 17 festen Rollen-QR-Codes einzeln (SVG), als Liste (CSV) und als ZIP
     for name, data in build_qr.build(base_url).items():
         ziel = DIST / TEACHER / (name if name == build_qr.ZIP_NAME else f"qr/{name}")
@@ -133,6 +139,7 @@ def main() -> None:
         pages_info=pages,
         pdf_name=PDF_NAME,
         pdf_kb=round(pdf.stat().st_size / 1024),
+        notfall=(NOTFALL_NAME, len(notfall_pages), round(notfall.stat().st_size / 1024)),
         qr_zip=build_qr.ZIP_NAME,
         qr_csv="qr/" + build_qr.CSV_NAME,
         plan_files=[(PLAN_FILES["nordlicht"], "Grundriss Station Nordlicht"),
