@@ -7,15 +7,15 @@ import urllib.request
 import pytest
 from playwright.sync_api import expect
 
-from conftest import Handler
+from conftest import Handler, leer
 from data import UPD
 
 
 @pytest.fixture(autouse=True)
 def neue_runde():
-    Handler.stand = {"argus": None, "zeit": None}
+    Handler.stand = leer()
     yield
-    Handler.stand = {"argus": None, "zeit": None}
+    Handler.stand = leer()
 
 
 @pytest.fixture()
@@ -56,12 +56,35 @@ def jetzt_fragen(page):
 
 
 def test_schnittstelle(server):
-    assert api(server) == (200, {"argus": None, "zeit": None})
+    assert api(server) == (200, leer())
     code, stand = api(server, "POST", {"argus": "u"})
     assert code == 200 and stand["argus"] == "u" and stand["zeit"] > 0
     assert api(server, "POST", {"argus": "x"})[0] == 400
     assert api(server, "POST", {"argus": "u"}, typ="text/plain")[0] == 415
-    assert api(server, "POST", {"argus": None}) == (200, {"argus": None, "zeit": None})
+    assert api(server, "POST", {"argus": None}) == (200, leer())
+
+
+def test_schnittstelle_steuerpult(server):
+    code, s = api(server, "POST", {"funk": True})
+    assert code == 200 and s["funk"] is True and s["funkZeit"] > 0
+    code, s = api(server, "POST", {"ende": True})
+    assert s["ende"] is True and s["funk"] is True, "Aktionen ändern nur ihren eigenen Teil"
+    code, s = api(server, "POST", {"nachricht": {"an": "alle", "text": "  Hallo  "}})
+    assert s["nachrichten"] == [{"id": 1, "an": "alle", "text": "Hallo", "zeit": s["nachrichten"][0]["zeit"]}]
+    code, s = api(server, "POST", {"nachricht": {"an": "4", "text": "Nur Brandt"}})
+    assert [m["id"] for m in s["nachrichten"]] == [1, 2]
+    code, s = api(server, "POST", {"loeschen": 1})
+    assert [m["text"] for m in s["nachrichten"]] == ["Nur Brandt"]
+    # Ungültiges wird abgelehnt und ändert nichts
+    for falsch in ({"funk": "ja"}, {"ende": 1}, {"nachricht": {"an": "lehrer", "text": "x"}},
+                   {"nachricht": {"an": "alle", "text": "   "}}, {"nachricht": {"an": "alle", "text": "x" * 501}},
+                   {"funk": True, "ende": True}, {}, {"loeschen": "2"}, {"neu": False}, {"gibtsnicht": 1}, [1]):
+        assert api(server, "POST", falsch)[0] == 400, falsch
+    assert api(server)[1] == s
+    # Neue Runde: alles auf Anfang, die Nummern laufen weiter
+    code, s = api(server, "POST", {"neu": True})
+    assert s == leer(2)
+    assert api(server, "POST", {"nachricht": {"an": "alle", "text": "x"}})[1]["nachrichten"][0]["id"] == 3
 
 
 def test_knopf_bei_der_lehrkraft_schaltet_handy_frei(neu, server):
@@ -72,7 +95,7 @@ def test_knopf_bei_der_lehrkraft_schaltet_handy_frei(neu, server):
 
     lk = neu(server + "lehrkraft/")
     knopf = lk.locator("#lv-go")
-    assert "Bitte zuerst auswählen" in lk.locator("#lv-st").inner_text()
+    expect(lk.locator("#lv-st")).to_contain_text("Bitte zuerst auswählen")
     assert knopf.is_disabled(), "ohne Auswahl der Spielerzahl nicht freischaltbar"
     lk.check('input[name="var"][value="u"]')
     knopf.click()

@@ -2,6 +2,7 @@
 import functools
 import http.server
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -34,10 +35,55 @@ def matches(pattern, path):
     return path.startswith(pattern[:-1]) if pattern.endswith("*") else path == pattern
 
 
+def leer(nr=0):
+    return {"argus": None, "zeit": None, "funk": False, "funkZeit": None, "ende": False, "endeZeit": None,
+            "nachrichten": [], "nr": nr}
+
+
+ZIEL = re.compile(r"(alle|nordlicht|kapfrost|[1-9][0-9]?)")
+
+
+def aendern(stand, daten, jetzt):
+    """Wie aendern() in src/worker.js: prüft genau eine Aktion und gibt den neuen Stand zurück (ValueError = 400)."""
+    if not isinstance(daten, dict) or len(daten) != 1:
+        raise ValueError("Genau eine Aktion senden")
+    (art, wert), = daten.items()
+    s = dict(stand, nachrichten=list(stand["nachrichten"]))
+    if art == "argus":
+        if wert not in (None, "u", "v"):
+            raise ValueError('argus muss "u", "v" oder null sein')
+        s["argus"], s["zeit"] = wert, (jetzt if wert else None)
+    elif art in ("funk", "ende"):
+        if not isinstance(wert, bool):
+            raise ValueError(f"{art} muss true oder false sein")
+        s[art], s[art + "Zeit"] = wert, (jetzt if wert else None)
+    elif art == "nachricht":
+        an = wert.get("an") if isinstance(wert, dict) else None
+        text = wert.get("text") if isinstance(wert, dict) else None
+        text = text.strip() if isinstance(text, str) else ""
+        if not isinstance(an, str) or not ZIEL.fullmatch(an):
+            raise ValueError("Unbekannter Empfänger")
+        if not text or len(text) > 500:
+            raise ValueError("Text fehlt oder ist zu lang")
+        s["nr"] += 1
+        s["nachrichten"] = (s["nachrichten"] + [{"id": s["nr"], "an": an, "text": text, "zeit": jetzt}])[-40:]
+    elif art == "loeschen":
+        if not isinstance(wert, int) or isinstance(wert, bool):
+            raise ValueError("Nachrichtennummer erwartet")
+        s["nachrichten"] = [n for n in s["nachrichten"] if n["id"] != wert]
+    elif art == "neu":
+        if wert is not True:
+            raise ValueError("neu muss true sein")
+        s = leer(stand["nr"])
+    else:
+        raise ValueError("Unbekannte Aktion")
+    return s
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     """Statische Dateien wie Cloudflare, dazu /api/stand wie src/worker.js."""
     rules = []
-    stand = {"argus": None, "zeit": None}
+    stand = leer()
 
     def _json(self, code, data):
         body = json.dumps(data).encode("utf-8")
@@ -60,12 +106,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(415, "JSON erwartet")
         try:
             daten = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"null")
-            argus = daten["argus"]
-        except (ValueError, KeyError, TypeError):
-            return self._json(400, "JSON erwartet")
-        if argus not in (None, "u", "v"):
-            return self._json(400, 'argus muss "u", "v" oder null sein')
-        Handler.stand = {"argus": argus, "zeit": int(time.time() * 1000) if argus else None}
+            Handler.stand = aendern(Handler.stand, daten, int(time.time() * 1000))
+        except ValueError as e:
+            return self._json(400, str(e))
         return self._json(200, Handler.stand)
 
     def end_headers(self):

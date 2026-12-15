@@ -7,7 +7,10 @@ Aufbau wie eine App mit Reitern unten:
             mit Rolle die eigenen Zeiten in diesem Raum, nach ARGUS auch dessen
             Einträge (orte.py)
   Personen  alle Personen mit dem, was alle über sie wissen
-  ARGUS     Server-Daten, sobald freigeschaltet (bis Schritt 3 per Server-Code)
+  ARGUS     Server-Daten, sobald die Lehrkraft sie freischaltet
+
+Mit Rolle fragt die Seite alle 5 Sekunden den Spielstand ab (src/worker.js,
+/api/stand): ARGUS frei, Funkfenster offen, Spielende, Nachrichten.
 """
 import base64
 import html
@@ -16,6 +19,12 @@ import json
 import build_plans
 from data import ARGUS, INTRO, ROLES, RULES, UPD
 from orte import ABEND_ORTE, ARGUS_ORTE, RAEUME
+
+# Gemeinsamer Ersatzcode für Handys ohne Netz: Die Lehrkraft zeigt ihn am Beamer,
+# eingetippt schaltet er ARGUS für die bereits geöffnete Rolle frei (Variante u/v).
+ERSATZ = {"eisbrecher": "u", "eisbrecher-10": "v"}
+# Aufgabe zum Spielende (steht unter ARGUS und erscheint beim Spielende in der Rolle)
+SCHLUSS = "Zum Schluss: Wer trägt Schuld an Vahls Tod, und wie viel? Schreib deine Antwort mit Begründung auf."
 
 # Selbst gehostete Schriften (statt Google Fonts): offline nutzbar, keine Daten an Dritte.
 FONTS = [  # (Familie, Gewicht, Datei in assets/fonts/)
@@ -49,7 +58,7 @@ PLAN_TITEL = {"nordlicht": "Grundriss Station Nordlicht", "kapfrost": "Grundriss
 
 
 def codes_and_roles():
-    """Alle gültigen Codes (Rolle, aurora-, argus-) und die Rollendaten für die Seite."""
+    """Alle gültigen Codes (Rolle, aurora-, argus-, Ersatzcode) und die Rollendaten für die Seite."""
     roles = {}
     codes = {}
     for r in ROLES:
@@ -65,6 +74,8 @@ def codes_and_roles():
         if r['n'] <= 10:
             roles[rid]['v'] = u.get('v', u['u'])
             codes['argus-' + word] = ['v', rid]
+    for word, variante in ERSATZ.items():
+        codes[word] = ['x', variante]
     return roles, codes
 
 
@@ -88,8 +99,8 @@ def plan_boxes():
 
 def build(base_url):
     roles, codes = codes_and_roles()
-    payload = json.dumps(dict(roles=roles, codes=codes, argus=ARGUS, raeume=RAEUME, argus_orte=ARGUS_ORTE),
-                         ensure_ascii=False)
+    payload = json.dumps(dict(roles=roles, codes=codes, argus=ARGUS, raeume=RAEUME, argus_orte=ARGUS_ORTE,
+                              schluss=SCHLUSS), ensure_ascii=False)
     enc = base64.b64encode(payload.encode('utf-8')).decode()[::-1]
     repl = {
         "%%FONT_FACES%%": FONT_FACES,
@@ -282,6 +293,30 @@ h4.sigc{color:var(--sig)}
  display:flex;align-items:center;justify-content:space-between;gap:12px;background:#2a1408;border:2px solid var(--sig);border-radius:12px;padding:12px 14px;box-shadow:0 8px 30px rgba(0,0,0,.55)}
 .toast b{display:block;color:var(--sig);font:700 22px/1.1 "Barlow Condensed",Barlow,sans-serif}
 .toast button{flex:none;padding:10px 16px;min-height:44px;border-radius:8px;border:0;background:var(--sig);color:#20100a;font-weight:600;cursor:pointer}
+.toast span{display:block}
+/* Leiste oben: Funkfenster offen, Spielende */
+.lbar{position:fixed;left:0;right:0;top:0;z-index:12;max-width:760px;margin:0 auto;display:grid;gap:1px}
+.lbar>*{display:block;width:100%;border:0;margin:0;text-align:left;font:600 17px/1.3 Barlow,sans-serif;padding:calc(10px + env(safe-area-inset-top)) 16px 10px}
+.lbar>*+*{padding-top:10px}
+.lbar button{cursor:pointer}
+.lbar .funk{background:var(--aur);color:#04211a;animation:puls 1.1s ease-in-out infinite alternate}
+.lbar .ende{background:var(--sig);color:#20100a}
+.lbar b{font:700 20px/1.1 "Barlow Condensed",Barlow,sans-serif;margin-right:6px}
+@keyframes puls{to{filter:brightness(1.15)}}
+@media (prefers-reduced-motion:reduce){.lbar .funk{animation:none}}
+body.mitbar{padding-top:var(--barh,0px)}
+/* Nachrichten und Spielende in der Rolle */
+.msgs{background:#0b2233;border:2px solid var(--ice);border-radius:12px;padding:14px 16px;margin:0 0 16px}
+.msgs h3{font-size:24px;color:var(--ice);margin-bottom:6px}
+.msgs ul{list-style:none;padding:0;margin:0}
+.msgs li{padding:8px 0;border-top:1px solid var(--line)}
+.msgs li:first-child{border-top:0}
+.msgs small{display:block;color:var(--mute);font-size:14px}
+.msgs p{margin:2px 0 0;white-space:pre-line}
+.msgs li.neu p{font-weight:600}
+.endbox{background:#2a1408;border:2px solid var(--sig);border-radius:12px;padding:16px;margin:0 0 16px}
+.endbox h3{font-size:26px;color:var(--sig);margin-bottom:6px}
+.endbox p{margin:0;font-weight:600}
 </style></head><body>
 
 <main>
@@ -338,7 +373,8 @@ h4.sigc{color:var(--sig)}
 <div id="p-argus" role="tabpanel" aria-labelledby="t-argus" hidden><div class="w pt" id="argus-in" aria-live="polite"></div></div>
 </main>
 
-<div class="toast" id="toast" role="status" hidden><div><b>ARGUS ist wieder online</b>Neue Infos für dich</div><button type="button" data-tab="argus">Ansehen</button></div>
+<div class="lbar" id="lbar" role="status" aria-live="polite"></div>
+<div class="toast" id="toast" role="status" hidden><div><b id="toast-t">ARGUS ist wieder online</b><span id="toast-x">Neue Infos für dich</span></div><button type="button" id="toast-go" data-tab="argus">Ansehen</button></div>
 <nav class="tabs" role="tablist" aria-label="Bereiche">%%TABS%%</nav>
 
 <script>
@@ -350,8 +386,10 @@ const TABS=['lage','rolle','plan','personen','argus'];
 const PLAN_VON={'Nordlicht':'nordlicht','Kap Frost':'kapfrost'};
 const PIN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg>';
 const err=$('e'),inp=$('c'),RUHIG=matchMedia('(prefers-reduced-motion: reduce)').matches;
-// r Rolle · u ARGUS frei · k Variante (u/v) · live: live freigeschaltet (sonst per Server-Code)
-const st={r:null,u:null,k:null,live:false,t:'lage',p:null,raum:null,sa:false};
+// r Rolle · u ARGUS frei · k Variante (u/v) · live: ARGUS live freigeschaltet (sonst per Code) · sa ARGUS gesehen
+// funk Funkfenster offen · ende Spielende · es Spielende gesehen
+// nm Nachrichten an mich · nk höchste bekannte Nummer · ng höchste gelesene Nummer
+const st={r:null,u:null,k:null,live:false,t:'lage',p:null,raum:null,sa:false,funk:false,ende:false,es:false,nm:[],nk:0,ng:0};
 function save(){try{sessionStorage.setItem('nordlicht',JSON.stringify(st))}catch(x){}}
 
 const chips=ids=>ids&&ids.length?'<span class="wo">'+ids.filter(id=>D.raeume[id]).map(id=>
@@ -364,7 +402,7 @@ function renderRolle(){
   <p><button type="button" class="btn" id="zumcode">Code eingeben</button></p>
   <p class="mute">Lagebericht, Plan und Personen kannst du dir schon ansehen.</p></section>`;return}
  const R=D.roles[st.r];
- el.innerHTML=`<article class="role" id="rolle"><span class="tag ${R.st==='Kap Frost'?'kf':''}">${R.st==='Kap Frost'?'Außencamp Kap Frost':'Station Nordlicht'}</span>
+ el.innerHTML=oben()+`<article class="role" id="rolle"><span class="tag ${R.st==='Kap Frost'?'kf':''}">${R.st==='Kap Frost'?'Außencamp Kap Frost':'Station Nordlicht'}</span>
  <h2>${esc(R.name)}</h2><p class="job">${esc(R.job)}</p>
  <div class="blk"><h3>Das wissen alle über dich</h3><p>${esc(R.pub)}</p></div>
  <div class="blk"><h3>Du und Vahl</h3><p>${esc(R.vahl)}</p></div>
@@ -375,15 +413,26 @@ function renderRolle(){
  <p class="hint">Tipp: Lies dir alles in Ruhe durch und präge dir deine Zeiten ein. Den Bildschirm zeigst du niemandem.</p>`;
 }
 
+const AN={alle:'an alle',nordlicht:'an Station Nordlicht',kapfrost:'an Kap Frost'};
+const uhr=t=>new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr';
+function oben(){
+ let h='';
+ if(st.ende)h+=`<section class="endbox" id="ende"><h3>Spielende</h3><p>${esc(D.schluss)}</p></section>`;
+ if(st.nm.length)h+=`<section class="msgs" id="msgs"><h3>Nachrichten</h3><ul>`+st.nm.slice().reverse().map(m=>
+  `<li class="${m.id>st.ng?'neu':''}"><small>${uhr(m.zeit)} · ${AN[m.an]||'nur an dich'}</small><p>${esc(m.text)}</p></li>`).join('')+'</ul></section>';
+ return h;
+}
+
 function renderArgus(){
  const el=$('argus-in');
- if(!(st.r&&st.u)){el.innerHTML=`<section class="off"><h2>ARGUS ist offline</h2><p>Der Stationsserver ist heute Morgen ausgefallen. Sobald er wieder hochfährt, erscheinen hier seine Daten.</p></section>`;return}
+ if(!(st.r&&st.u)){el.innerHTML=`<section class="off"><h2>ARGUS ist offline</h2><p>Der Stationsserver ist heute Morgen ausgefallen. Sobald er wieder hochfährt, erscheinen hier seine Daten.</p></section>`
+  +(st.r?`<p class="hint">Kein Netz auf deinem Handy? Dann bekommst du einen Code. <button type="button" class="link" id="zumcode">Code eingeben</button></p>`:'');return}
  const R=D.roles[st.r],txt=st.k==='v'?R.v:R.u;
  el.innerHTML=`<section class="srv" id="server"><h2>ARGUS ist wieder online</h2>
  <ul class="log">${zeilen(D.argus,D.argus_orte)}</ul>
  <div class="blk"><h3>Neu nur für dich</h3><p>${esc(txt)}</p></div>
  <div class="goal"><h3>Dein neues Ziel</h3><p>${esc(R.uz)}</p></div></section>
- <p class="end">Zum Schluss: Wer trägt Schuld an Vahls Tod, und wie viel? Schreib deine Antwort mit Begründung auf.</p>`;
+ <p class="end">${esc(D.schluss)}</p>`;
 }
 
 function zuhause(n){return Object.keys(D.raeume).find(id=>D.raeume[id].bewohner.includes(n))}
@@ -408,8 +457,19 @@ function renderLage(){
 
 function badges(){
  $('t-argus').classList.toggle('neu',!!(st.r&&st.u&&!st.sa));
+ $('t-rolle').classList.toggle('neu',!!(st.r&&((st.ende&&!st.es)||st.nm.some(m=>m.id>st.ng))));
  $('t-rolle').classList.toggle('ohne',!st.r);
 }
+function leiste(){
+ const b=$('lbar');let h='';
+ if(st.r&&st.funk)h+='<p class="funk" id="funk"><b>Funkfenster offen</b>Nordlicht und Kap Frost dürfen jetzt miteinander sprechen.</p>';
+ if(st.r&&st.ende)h+='<button type="button" class="ende" data-tab="rolle"><b>Spielende</b>Schreib deine Antwort zur Schuldfrage auf.</button>';
+ if(b.innerHTML!==h)b.innerHTML=h;
+ document.body.classList.toggle('mitbar',!!h);
+ document.body.style.setProperty('--barh',b.offsetHeight+'px');
+}
+const summ=()=>{try{navigator.vibrate&&navigator.vibrate([120,80,120])}catch(x){}};
+function toast(titel,text,tab){$('toast-t').textContent=titel;$('toast-x').textContent=text;$('toast-go').setAttribute('data-tab',tab);$('toast').hidden=false;summ()}
 
 /* ---------- Plan ---------- */
 function planKey(){return st.p||(st.r?PLAN_VON[D.roles[st.r].st]:'nordlicht')}
@@ -470,13 +530,16 @@ function waehle(id,vonAussen){
 /* ---------- Reiter ---------- */
 function show(t,ohneScroll){
  if(!TABS.includes(t))t='lage';
- st.t=t;if(t==='argus'&&st.r&&st.u){st.sa=true;$('toast').hidden=true}
+ st.t=t;
+ if(t==='argus'&&st.r&&st.u)st.sa=true;
+ if(t==='rolle'&&st.r){st.ng=st.nk;st.es=st.ende}
+ if($('toast-go').getAttribute('data-tab')===t)$('toast').hidden=true;
  TABS.forEach(k=>{$('p-'+k).hidden=k!==t;const b=$('t-'+k);b.setAttribute('aria-selected',String(k===t));b.tabIndex=k===t?0:-1});
  save();badges();
  if(t==='plan')drawPlan();
  if(!ohneScroll)scrollTo(0,0);
 }
-function render(){renderLage();renderRolle();renderArgus();renderPersonen();badges();if(st.t==='plan'&&!$('p-plan').hidden)drawPlan()}
+function render(){renderLage();renderRolle();renderArgus();renderPersonen();badges();leiste();if(st.t==='plan'&&!$('p-plan').hidden)drawPlan()}
 
 function use(raw,start){
  // Handys machen aus Bindestrichen gern Gedankenstriche (–, —) oder Leerzeichen: alles wird zu "-".
@@ -484,9 +547,15 @@ function use(raw,start){
  if(!c)return;
  const m=D.codes[c];
  if(!m){err.textContent='Diesen Code gibt es nicht. Prüfe die Schreibweise auf deiner Karte.';show('lage');frage();return}
+ if(m[0]==='x'){  // gemeinsamer Ersatzcode: schaltet ARGUS für die geöffnete Rolle frei
+  if(!st.r){err.textContent='Öffne zuerst deine Rolle mit dem Code auf deiner Karte, dann gib diesen Code ein.';show('lage');return}
+  err.textContent='';const k=m[1]==='v'&&D.roles[st.r].v?'v':'u';
+  if(!st.u||st.k!==k)st.sa=false;
+  st.u=true;st.k=k;st.live=false;save();render();inp.value='';show('argus');frage();return;
+ }
  err.textContent='';
  const vorher=[st.r,st.u,st.k].join();
- if(m[0]==='r'){if(st.r!==m[1]){st.u=null;st.k=null;st.live=false;st.p=null;st.sa=false}st.r=m[1]}
+ if(m[0]==='r'){if(st.r!==m[1]){st.u=null;st.k=null;st.live=false;st.p=null;st.sa=false;st.nm=[]}st.r=m[1]}
  else{if(st.r!==m[1]||!st.u||st.k!==m[0]){st.sa=false;st.p=null}st.r=m[1];st.u=true;st.k=m[0];st.live=false}
  save();render();inp.value='';
  // Neu laden mit demselben Code in der Adresse: im zuletzt offenen Reiter bleiben
@@ -495,24 +564,47 @@ function use(raw,start){
  frage();
 }
 
-/* ---------- Live-Freischaltung von ARGUS ---------- */
-// Fragt /api/stand (src/worker.js) alle 5 s ab, nach der Freischaltung alle 20 s.
+/* ---------- Live: Spielstand vom Server ---------- */
+// Fragt /api/stand (src/worker.js) alle 5 s ab, solange die Seite sichtbar ist und eine Rolle offen ist.
 let warte=null;
 function anwenden(s){
- if(!st.r)return;
- if(s&&(s.argus==='u'||s.argus==='v')){
+ if(!st.r||!s)return;
+ const vorher=JSON.stringify([st.u,st.k,st.live,st.funk,st.ende,st.nm]),aufRolle=st.t==='rolle';
+ let hinweis=null;
+ // ARGUS
+ if(s.argus==='u'||s.argus==='v'){
   const k=s.argus==='v'&&D.roles[st.r].v?'v':'u';
-  if(st.u&&st.live&&st.k===k)return;
-  const neu=!st.u;
-  st.u=true;st.k=k;st.live=true;if(neu)st.sa=st.t==='argus';
-  save();render();
-  if(neu&&st.t!=='argus'){$('toast').hidden=false;try{navigator.vibrate&&navigator.vibrate([120,80,120])}catch(x){}}
- }else if(st.live){st.u=null;st.k=null;st.live=false;st.sa=false;save();render();$('toast').hidden=true}
+  if(!(st.u&&st.live&&st.k===k)){
+   const neu=!st.u;st.u=true;st.k=k;st.live=true;
+   if(neu){st.sa=st.t==='argus';if(!st.sa)hinweis=['ARGUS ist wieder online','Neue Infos für dich','argus']}
+  }
+ }else if(st.live){st.u=null;st.k=null;st.live=false;st.sa=false}
+ // Funkfenster
+ if(s.funk&&!st.funk)summ();
+ st.funk=!!s.funk;
+ // Nachrichten an alle, an die eigene Station oder an die eigene Rolle
+ const gruppe=PLAN_VON[D.roles[st.r].st];
+ st.nm=(s.nachrichten||[]).filter(m=>m.an==='alle'||m.an===gruppe||m.an===st.r);
+ const neueste=st.nm.reduce((a,m)=>Math.max(a,m.id),0);
+ if(neueste>st.nk){
+  const m=st.nm.find(x=>x.id===neueste);
+  if(aufRolle)summ();else hinweis=['Neue Nachricht',m.text.length>90?m.text.slice(0,88)+' …':m.text,'rolle'];
+ }
+ st.nk=Math.max(st.nk,neueste);
+ // Spielende
+ if(s.ende&&!st.ende){st.es=false;if(aufRolle)summ();else hinweis=['Spielende','Wer trägt Schuld an Vahls Tod? Schreib deine Antwort auf.','rolle']}
+ st.ende=!!s.ende;if(!st.ende)st.es=false;
+ if(!hinweis&&JSON.stringify([st.u,st.k,st.live,st.funk,st.ende,st.nm])===vorher)return;
+ render();
+ if(aufRolle){st.ng=st.nk;st.es=st.ende;badges()}  // gerade sichtbar = gelesen (neue bleiben bis zum nächsten Mal fett)
+ save();
+ if(hinweis)toast(...hinweis);
+ else if(!st.u&&$('toast-go').getAttribute('data-tab')==='argus')$('toast').hidden=true;  // ARGUS zurückgenommen
 }
 async function frage(){
  clearTimeout(warte);
  if(st.r&&!document.hidden&&navigator.onLine!==false){try{const r=await fetch('api/stand',{cache:'no-store'});if(r.ok)anwenden(await r.json())}catch(x){}}
- warte=setTimeout(frage,st.u&&st.live?20000:5000);
+ warte=setTimeout(frage,5000);
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)frage()});
 addEventListener('online',frage);

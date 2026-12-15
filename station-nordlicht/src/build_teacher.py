@@ -1,6 +1,8 @@
 """Lehrkraft-Bereich (dist/lehrkraft/index.html).
 
-NUR hinter Cloudflare Access veröffentlichen: enthält die Lösung.
+Enthält die Lösung. Liegt ohne Zugangsschutz unter /lehrkraft/ (so gewünscht);
+die Spielseite verlinkt nirgends hierher. Oben das Steuerpult: Es setzt den
+Spielstand im Worker (src/worker.js, /api/stand), die Handys fragen ihn ab.
 Minutenplan, Kartenverteilung und Diskussionsimpulse sind Vorschläge und
 können hier frei angepasst werden; Rollen und Lösung kommen unverändert aus
 data.py und LOESUNG.md.
@@ -13,7 +15,7 @@ import qrcode
 import qrcode.image.svg
 
 from data import ROLES
-from build_page import FAVICON
+from build_page import ERSATZ, FAVICON, SCHLUSS
 
 DAUER = 90
 SERVER_MIN = 35  # ARGUS freischalten (Knopf oben im Lehrkraft-Bereich)
@@ -30,17 +32,17 @@ ABLAUF = [
      "Rolle still lesen (ca. 7 Min.), Grundriss und Ermittlungsbogen austeilen."),
     (15, 35, "Runde 1: Befragung",
      "Freie Befragung in der Ich-Form, Ermittlungsbogen ausfüllen. "
-     "Mit Kap Frost: Funkfenster in Min. 20, 25 und 30, jeweils 1 Minute."),
+     "Mit Kap Frost: Funkfenster in Min. 20, 25 und 30, jeweils 1 Minute (im Steuerpult öffnen und schließen)."),
     (35, 40, "ARGUS ist online",
-     "Oben bei „Neue Infos freischalten“ den Knopf drücken: Alle Handys zeigen dann das ARGUS-Protokoll "
-     "und die neuen Hinweise. Wer kein Netz hat, bekommt seine Server-Karte (aurora-… im Spiel mit Kap Frost, "
-     "argus-… im 10er-Spiel). Alle lesen Protokoll und neue Hinweise."),
+     "Im Steuerpult „Neue Infos freischalten“ drücken: Alle Handys zeigen dann das ARGUS-Protokoll "
+     "und die neuen Hinweise. Handys ohne Netz: Ersatzcode am Beamer zeigen (steht im Steuerpult). "
+     "Alle lesen Protokoll und neue Hinweise."),
     (40, 60, "Runde 2: Befragung mit Protokoll",
      "Weiter ermitteln, jetzt mit dem ARGUS-Protokoll. "
-     "Mit Kap Frost: Funkfenster in Min. 40, 45, 50 und 55, jeweils 1 Minute."),
+     "Mit Kap Frost: Funkfenster in Min. 40, 45, 50 und 55, jeweils 1 Minute (im Steuerpult öffnen und schließen)."),
     (60, 65, "Schuldfrage aufschreiben",
-     "Spiel beenden. Jede Person schreibt in ihrer Rolle auf: Wer trägt Schuld an Vahls Tod, wie viel, und warum? "
-     "(Diese Aufgabe steht am Ende der Spielseite.)"),
+     "Im Steuerpult „Spielende anzeigen“ drücken. Jede Person schreibt in ihrer Rolle auf: "
+     "Wer trägt Schuld an Vahls Tod, wie viel, und warum? (Die Handys zeigen die Aufgabe oben in der Rolle.)"),
     (65, 75, "Auflösung",
      "Kurze Abstimmung: Wer hat den Riegel vorgeschoben? Dann Auflösung mit dem Abschnitt „Lösung“ "
      "(Tatfenster und Laufwege, am besten mit dem Grundriss am Beamer)."),
@@ -209,6 +211,18 @@ def codes_table(base_url):
     return rows
 
 
+def empfaenger():
+    """Auswahl für Nachrichten: alle, je Station, jede Rolle (Wert = Rollennummer)."""
+    out = ('<option value="alle">Alle</option><option value="nordlicht">Alle in Station Nordlicht</option>'
+           '<option value="kapfrost">Alle im Außencamp Kap Frost</option>')
+    for station in ("Nordlicht", "Kap Frost"):
+        out += f'<optgroup label="{esc(station)}">'
+        out += "".join(f'<option value="{r["n"]}">{num(r)} · {esc(r["name"])}</option>'
+                       for r in ROLES if r["station"] == station)
+        out += "</optgroup>"
+    return out
+
+
 def build(base_url, loesung_md, pages_info, pdf_name, pdf_kb, plan_files, qr_zip, qr_csv):
     ablauf_rows = "".join(
         f"<tr><td class='nw'>{a}–{b}</td><td><b>{esc(t)}</b><br>{esc(d)}"
@@ -239,6 +253,11 @@ def build(base_url, loesung_md, pages_info, pdf_name, pdf_kb, plan_files, qr_zip
         "%%CODES%%": codes_table(base_url),
         "%%PLAN_JSON%%": json.dumps(plan, ensure_ascii=False),
         "%%FUNK_TEXT%%": ", ".join(str(m) for m in FUNK),
+        "%%EMPF%%": empfaenger(),
+        "%%ERSATZ_U%%": next(c for c, v in ERSATZ.items() if v == "u"),
+        "%%ERSATZ_V%%": next(c for c, v in ERSATZ.items() if v == "v"),
+        "%%SCHLUSS%%": esc(SCHLUSS),
+        "%%NAMEN%%": json.dumps({str(r["n"]): f'{num(r)} · {r["name"]}' for r in ROLES}, ensure_ascii=False),
     }
     out = TEMPLATE
     for k, v in repl.items():
@@ -318,24 +337,82 @@ small{color:var(--mute)}
 .lvst{font-weight:600;padding:10px 12px;border-radius:8px;background:#e3eef5}
 .lvst.an{background:#dff7ee;color:#0b5a40}
 .lvst.aus{background:#fde8df;color:#8a2c0b}
+.pult{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin:14px 0}
+.pult>div{border:1px solid var(--line);border-radius:10px;padding:14px}
+.pult h3{margin-top:0}
+.pult p{margin:.5em 0}
+.zst{font-weight:600;padding:8px 10px;border-radius:8px;background:#e3eef5}
+.zst.an{background:#dff7ee;color:#0b5a40}
+.btn.an{background:#8a2c0b}
+.btn.puls{animation:knopf 1s ease-in-out infinite alternate;outline:3px solid #ff7a3d;outline-offset:2px}
+@keyframes knopf{to{filter:brightness(1.25)}}
+@media (prefers-reduced-motion:reduce){.btn.puls{animation:none}}
+.tip{background:#fff7e8;border-left:4px solid #e0a030;padding:6px 10px;border-radius:4px}
+.pult select,.pult textarea{width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+.pult textarea{min-height:90px;resize:vertical}
+.pult label{display:block;font-weight:600;margin:.5em 0 .2em}
+.mlist{list-style:none;padding:0;margin:10px 0 0;max-height:320px;overflow:auto}
+.mlist li{border-top:1px solid var(--line);padding:8px 0;display:flex;gap:10px;align-items:flex-start}
+.mlist li>div{flex:1}
+.mlist p{margin:2px 0 0;white-space:pre-line}
+.mlist button{flex:none;background:#e3eef5;border:0;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit;min-height:36px}
+.ersatz code{font-size:18px;background:#e3eef5;padding:1px 6px;border-radius:4px}
 @media print{nav,#uhr,.btn{display:none}section{break-inside:avoid;border:0;padding:0}body{background:#fff}}
 </style></head><body>
-<header class="top"><div class="w"><span class="lock">Nur für Lehrkräfte · geschützt</span>
+<header class="top"><div class="w"><span class="lock">Nur für Lehrkräfte</span>
 <h1>Station Nordlicht · Spielleitung</h1>
 <p>Krimi-Rollenspiel „Tod im Eis“ · Ethik Oberstufe · Doppelstunde · 10 oder 11–17 Personen</p></div></header>
-<nav aria-label="Abschnitte"><div class="w"><a href="#live">Freischalten</a><a href="#material">Material</a><a href="#ablauf">Ablauf</a><a href="#uhr">Spieluhr</a><a href="#verteilung">Kartenverteilung</a><a href="#loesung">Lösung</a><a href="#codes">Codes</a></div></nav>
+<nav aria-label="Abschnitte"><div class="w"><a href="#live">Steuerpult</a><a href="#uhr">Spieluhr</a><a href="#material">Material</a><a href="#ablauf">Ablauf</a><a href="#verteilung">Kartenverteilung</a><a href="#loesung">Lösung</a><a href="#codes">Codes</a></div></nav>
 <main>
 
-<section id="live"><h2>Neue Infos freischalten</h2>
-<p>Ein Knopfdruck schaltet ARGUS auf allen Handys frei: Protokoll, „Neu nur für dich“ und das neue Ziel. Die Handys fragen alle 5 Sekunden nach.</p>
+<section id="live"><h2>Steuerpult</h2>
+<p>Alles hier erscheint nach wenigen Sekunden auf den Handys mit geöffneter Rolle (sie fragen alle 5 Sekunden nach). Nichts passiert automatisch: Die Spieluhr darunter erinnert nur.</p>
+<div class="pult">
+<div id="k-argus"><h3>ARGUS freischalten</h3>
 <fieldset class="wahl"><legend>Wie viele spielen mit?</legend>
 <label><input type="radio" name="var" value="v"> 10 Personen · nur Nordlicht</label>
 <label><input type="radio" name="var" value="u"> 11–17 Personen · mit Kap Frost</label>
 </fieldset>
 <p><button class="btn big" id="lv-go" disabled>Neue Infos freischalten</button></p>
 <p class="lvst" id="lv-st" role="status" aria-live="polite">Verbinde mit dem Server …</p>
-<p><button class="btn alt" id="lv-reset" disabled>Zurücksetzen für die nächste Runde</button></p>
-<p><small>Vor jeder Stunde zurücksetzen. Handys ohne Netz bekommen ihre Server-Karte aus dem Druck-PDF.</small></p>
+<p><button class="btn alt" id="argus-weg" hidden>Freischaltung zurücknehmen</button></p>
+<p class="ersatz"><b>Handy ohne Netz?</b> Ersatzcode am Beamer zeigen: <code>%%ERSATZ_U%%</code> (mit Kap Frost) oder <code>%%ERSATZ_V%%</code> (10 Personen). Wer seine Rolle schon geöffnet hat, tippt ihn unter „Lage“ ein.</p>
+</div>
+<div id="k-funk"><h3>Funkfenster</h3>
+<p>Nur im Spiel mit Kap Frost. Solange es offen ist, zeigen alle Handys oben „Funkfenster offen“.</p>
+<p><button class="btn big" id="funk-go" disabled>Funkfenster öffnen</button></p>
+<p class="zst" id="funk-st" role="status" aria-live="polite">Funk ist geschlossen.</p>
+<p class="tip" id="funk-tip" hidden></p>
+</div>
+<div id="k-msg"><h3>Nachricht schicken</h3>
+<label for="msg-an">An</label><select id="msg-an">%%EMPF%%</select>
+<label for="msg-text">Text</label><textarea id="msg-text" maxlength="500" placeholder="z. B. Die Leitstelle fragt: Wer war gestern um 22:40 im Labortrakt?"></textarea>
+<p><button class="btn" id="msg-go" disabled>Senden</button> <small id="msg-z"></small></p>
+<ul class="mlist" id="msg-list" aria-live="polite"></ul>
+</div>
+<div id="k-ende"><h3>Spielende</h3>
+<p>Alle Handys zeigen oben in der Rolle: „%%SCHLUSS%%“</p>
+<p><button class="btn big" id="ende-go" disabled>Spielende anzeigen</button></p>
+<p class="zst" id="ende-st" role="status" aria-live="polite">Das Spiel läuft.</p>
+</div>
+</div>
+<p><button class="btn alt" id="lv-reset" disabled>Alles zurücksetzen für die nächste Runde</button></p>
+<p><small>Vor jeder Stunde zurücksetzen: ARGUS offline, Funk zu, kein Spielende, alle Nachrichten gelöscht.</small></p>
+</section>
+
+<section id="uhr" aria-label="Spieluhr"><h2>Spieluhr</h2>
+<div class="clock" id="clk">00:00</div>
+<div class="phase" id="ph">Noch nicht gestartet</div>
+<div class="funk" id="fk" role="status" aria-live="polite">Start drücken, sobald die Stunde beginnt.</div>
+<div class="bar" id="bar" aria-hidden="true"><b id="prog"></b></div>
+<div class="ctl">
+<button class="btn go" id="go">Start</button>
+<button class="btn" id="minus">−1 Min.</button><button class="btn" id="plus">+1 Min.</button>
+<button class="btn" id="reset">Zurücksetzen</button>
+<button class="btn" id="full">Vollbild</button>
+<label><input type="checkbox" id="kf" checked> mit Kap Frost (Funkfenster)</label>
+<label><input type="checkbox" id="snd" checked> Signalton</label>
+</div>
 </section>
 
 <section id="material"><h2>Material</h2>
@@ -363,21 +440,6 @@ small{color:var(--mute)}
 <p class="note"><b>Funkfenster</b> (nur im Spiel mit Kap Frost): in Minute %%FUNK_TEXT%%, jeweils 1 Minute. Nur dann dürfen Nordlicht und Kap Frost miteinander sprechen, z. B. je eine Person pro Station an einer „Funkstelle“ zwischen den Gruppen.</p>
 </section>
 
-<section id="uhr" aria-label="Spieluhr"><h2>Spieluhr</h2>
-<div class="clock" id="clk">00:00</div>
-<div class="phase" id="ph">Noch nicht gestartet</div>
-<div class="funk" id="fk" role="status" aria-live="polite">Start drücken, sobald die Stunde beginnt.</div>
-<div class="bar" id="bar" aria-hidden="true"><b id="prog"></b></div>
-<div class="ctl">
-<button class="btn go" id="go">Start</button>
-<button class="btn" id="minus">−1 Min.</button><button class="btn" id="plus">+1 Min.</button>
-<button class="btn" id="reset">Zurücksetzen</button>
-<button class="btn" id="full">Vollbild</button>
-<label><input type="checkbox" id="kf" checked> mit Kap Frost (Funkfenster)</label>
-<label><input type="checkbox" id="snd" checked> Signalton</label>
-</div>
-</section>
-
 <section id="verteilung"><h2>Kartenverteilung</h2>
 <div class="grid">
 <div><h3 style="margin-top:0">10 Personen · nur Nordlicht</h3>
@@ -396,39 +458,71 @@ small{color:var(--mute)}
 
 <section id="codes"><h2>Alle Codes</h2>
 <p><small>Zum Nachdrucken verlorener Karten oder zum Testen: Ein Klick öffnet die Spielseite mit diesem Code in einem neuen Tab.</small></p>
+<p class="ersatz">Ersatzcode für alle Rollen (ARGUS ohne Netz): <code>%%ERSATZ_U%%</code> mit Kap Frost · <code>%%ERSATZ_V%%</code> 10 Personen</p>
 <div class="tablewrap"><table><thead><tr><th>Nr.</th><th>Rolle</th><th>Rollencode</th><th>Server (mit Kap Frost)</th><th>Server (10er)</th></tr></thead><tbody>%%CODES%%</tbody></table></div>
 </section>
 </main>
 
 <script>
-// Freischalten: setzt den Spielstand im Worker (src/worker.js, /api/stand)
+// Steuerpult: setzt den Spielstand im Worker (src/worker.js, /api/stand)
 (()=>{
 const $=id=>document.getElementById(id),API="../api/stand",NAME={u:"mit Kap Frost",v:"nur Nordlicht (10 Personen)"};
-let stand=null,ok=false,busy=false;
+const NAMEN=%%NAMEN%%,AN=Object.assign({alle:"alle",nordlicht:"Station Nordlicht",kapfrost:"Kap Frost"},NAMEN);
+let stand=null,ok=false,busy=false,uhr={laeuft:false,funk:false};
 const wahl=()=>{const r=document.querySelector('input[name="var"]:checked');return r?r.value:null};
+const zeit=t=>new Date(t).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
+const sperre=()=>busy||!ok;
 function zeige(){
- const an=!!(stand&&stand.argus),st=$("lv-st");
- document.querySelectorAll('input[name="var"]').forEach(r=>{r.disabled=an||busy;if(an)r.checked=r.value===stand.argus});
- $("lv-go").disabled=busy||!ok||an||!wahl();
+ const s=stand||{},an=!!s.argus,st=$("lv-st");
+ // ARGUS
+ document.querySelectorAll('input[name="var"]').forEach(r=>{r.disabled=an||busy;if(an)r.checked=r.value===s.argus});
+ $("lv-go").disabled=sperre()||an||!wahl();
  $("lv-go").textContent=an?"Freigeschaltet ✓":"Neue Infos freischalten";
- $("lv-reset").disabled=busy||!ok||!an;
+ $("argus-weg").hidden=!an;$("argus-weg").disabled=sperre();
  st.className="lvst"+(!ok?" aus":an?" an":"");
  if(!ok)st.textContent="Keine Verbindung zum Server. Bitte das Netz prüfen.";
- else if(an){const t=new Date(stand.zeit).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
-  st.textContent=`Freigeschaltet um ${t} Uhr · ${NAME[stand.argus]}. Alle Handys mit Netz zeigen jetzt die neuen Infos.`}
+ else if(an)st.textContent=`Freigeschaltet um ${zeit(s.zeit)} Uhr · ${NAME[s.argus]}. Alle Handys mit Netz zeigen jetzt die neuen Infos.`;
  else st.textContent=wahl()?"ARGUS ist noch offline. Bereit zum Freischalten.":"ARGUS ist noch offline. Bitte zuerst auswählen, wie viele mitspielen.";
+ // Funkfenster
+ const f=$("funk-go"),fs=$("funk-st");
+ f.disabled=sperre();f.textContent=s.funk?"Funkfenster schließen":"Funkfenster öffnen";f.classList.toggle("an",!!s.funk);
+ fs.className="zst"+(s.funk?" an":"");fs.textContent=s.funk?`Funkfenster offen seit ${zeit(s.funkZeit)} Uhr.`:"Funk ist geschlossen.";
+ const tip=$("funk-tip"),soll=uhr.laeuft&&uhr.funk!==!!s.funk;
+ tip.hidden=!(ok&&soll);tip.textContent=uhr.funk?"Laut Spieluhr ist jetzt ein Funkfenster: öffnen.":"Laut Spieluhr ist das Funkfenster vorbei: schließen.";
+ f.classList.toggle("puls",ok&&soll);
+ // Spielende
+ const e=$("ende-go"),es=$("ende-st");
+ e.disabled=sperre();e.textContent=s.ende?"Spielende zurücknehmen":"Spielende anzeigen";e.classList.toggle("an",!!s.ende);
+ es.className="zst"+(s.ende?" an":"");es.textContent=s.ende?`Spielende angezeigt seit ${zeit(s.endeZeit)} Uhr.`:"Das Spiel läuft.";
+ // Nachrichten
+ const t=$("msg-text").value.trim();
+ $("msg-go").disabled=sperre()||!t;$("msg-z").textContent=t?`${t.length}/500`:"";
+ const liste=(s.nachrichten||[]).slice().reverse(),ul=$("msg-list"),sig=JSON.stringify([liste,busy,ok]);
+ if(ul.dataset.sig!==sig){ul.dataset.sig=sig;ul.replaceChildren(...liste.map(m=>{
+  const li=document.createElement("li"),d=document.createElement("div"),k=document.createElement("small"),p=document.createElement("p"),b=document.createElement("button");
+  k.textContent=`${zeit(m.zeit)} Uhr · an ${AN[m.an]||m.an}`;p.textContent=m.text;d.append(k,p);
+  b.type="button";b.textContent="Löschen";b.disabled=sperre();b.onclick=()=>{if(confirm("Diese Nachricht auf allen Handys löschen?"))senden({loeschen:m.id})};
+  li.append(d,b);return li}))}
+ $("lv-reset").disabled=sperre();
 }
 async function laden(){if(busy)return;try{const r=await fetch(API,{cache:"no-store"});if(!r.ok)throw 0;stand=await r.json();ok=true}catch(e){ok=false}zeige()}
-async function setzen(argus){
- busy=true;zeige();
- try{const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({argus})});
-  if(!r.ok)throw 0;stand=await r.json();ok=true}
+async function senden(aktion){
+ busy=true;zeige();let gut=false;
+ try{const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(aktion)});
+  if(!r.ok)throw 0;stand=await r.json();ok=true;gut=true}
  catch(e){alert("Das hat nicht geklappt. Bitte das Netz prüfen und noch einmal versuchen.")}
- busy=false;zeige();
+ busy=false;zeige();return gut;
 }
 document.querySelectorAll('input[name="var"]').forEach(r=>r.onchange=zeige);
-$("lv-go").onclick=()=>{const w=wahl();if(w&&confirm(`Neue Infos jetzt auf allen Handys freischalten (${NAME[w]})?`))setzen(w)};
-$("lv-reset").onclick=()=>{if(confirm("Freischaltung zurücknehmen? Die Handys zeigen ARGUS dann wieder als offline. Das ist für die nächste Runde gedacht."))setzen(null)};
+$("lv-go").onclick=()=>{const w=wahl();if(w&&confirm(`Neue Infos jetzt auf allen Handys freischalten (${NAME[w]})?`))senden({argus:w})};
+$("argus-weg").onclick=()=>{if(confirm("ARGUS-Freischaltung zurücknehmen? Die Handys zeigen ARGUS dann wieder als offline."))senden({argus:null})};
+$("funk-go").onclick=()=>senden({funk:!(stand&&stand.funk)});
+$("ende-go").onclick=()=>{const an=!(stand&&stand.ende);if(!an||confirm("Spielende jetzt auf allen Handys anzeigen?"))senden({ende:an})};
+$("msg-text").oninput=zeige;
+$("msg-go").onclick=async()=>{const text=$("msg-text").value.trim(),an=$("msg-an").value;
+ if(text&&await senden({nachricht:{an,text}}))$("msg-text").value="";zeige()};
+$("lv-reset").onclick=()=>{if(confirm("Alles zurücksetzen? ARGUS offline, Funk zu, kein Spielende, alle Nachrichten gelöscht. Das ist für die nächste Runde gedacht."))senden({neu:true})};
+addEventListener("nordlicht-uhr",e=>{uhr=e.detail;zeige()});
 laden();setInterval(laden,5000);
 })();
 (()=>{
@@ -445,7 +539,7 @@ const mark=(a,b,c)=>{const i=document.createElement("i");i.className=c;i.style.l
 P.phasen.forEach((p,k)=>{if(k)mark(p.von,p.von+.25,"")});
 const funkMarks=P.funk.map(m=>mark(m,m+1,"f"));
 mark(P.server,P.server+1,"s");
-let ctx=null,last="";
+let ctx=null,last="",gemeldet={laeuft:false,funk:false};
 function beep(hz,len){if(!s.snd)return;try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();
  const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=hz;o.connect(g);g.connect(ctx.destination);
  g.gain.setValueAtTime(.0001,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.4,ctx.currentTime+.02);
@@ -464,6 +558,8 @@ function tick(){
  else{const nx=s.kf?P.funk.find(f=>f>m):undefined;
   txt=nx!==undefined?`Funk geschlossen · nächstes Funkfenster in ${fmt(nx*60000-t)}`:(s.start||t?(s.kf?"Keine Funkfenster mehr":"Spiel ohne Kap Frost: keine Funkfenster"):"Start drücken, sobald die Stunde beginnt.")}
  fk.className=cls;fk.textContent=txt;
+ const meld={laeuft:!!(s.start&&s.kf),funk:open!==undefined};
+ if(meld.laeuft!==gemeldet.laeuft||meld.funk!==gemeldet.funk){gemeldet=meld;dispatchEvent(new CustomEvent("nordlicht-uhr",{detail:meld}))}
  if(s.start&&st!==last){if(st.startsWith("f"))beep(880,.6);else if(st==="srv")beep(660,1);else if(last.startsWith("f"))beep(440,.5)}
  last=st;
  $("go").textContent=s.start?"Pause":(t?"Weiter":"Start");
