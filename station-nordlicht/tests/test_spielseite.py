@@ -36,7 +36,8 @@ def test_offline_nach_erstem_besuch(browser, server):
     assert page.locator("#rolle h2").inner_text() == "Ana Ruiz"
     assert page.locator("#server h2").inner_text() == "ARGUS ist wieder online"
     assert page.evaluate("document.fonts.check('500 15px \"IBM Plex Mono\"')"), "Schrift offline nicht geladen"
-    # Code-Eingabe funktioniert offline weiter
+    # Code-Eingabe (Reiter „Lage“) funktioniert offline weiter
+    page.click("#t-lage")
     page.fill("#c", "linse-nebel")
     page.click("#f button")
     assert page.locator("#rolle h2").inner_text() == "Mila Torres"
@@ -52,8 +53,15 @@ def test_mobil_und_tablet_ohne_querscrollen(browser, server, devices, device):
     context, page, errors, _ = open_page(browser, server, "#aurora-eis-kompass", **devices[device])
     page.locator("#server").scroll_into_view_if_needed()
     breite = page.evaluate("document.documentElement.clientWidth")
-    inhalt = page.evaluate("document.documentElement.scrollWidth")
-    assert inhalt <= breite, f"{device}: Seite ist breiter als der Bildschirm ({inhalt} > {breite})"
+    for reiter in ["argus", "lage", "rolle", "plan", "personen"]:
+        page.click(f"#t-{reiter}")
+        inhalt = page.evaluate("document.documentElement.scrollWidth")
+        assert inhalt <= breite, f"{device}, {reiter}: Seite ist breiter als der Bildschirm ({inhalt} > {breite})"
+        # Die Reiterleiste verdeckt nichts: Das Seitenende liegt über ihr
+        page.evaluate("scrollTo(0, document.body.scrollHeight)")
+        leiste = page.locator(".tabs").bounding_box()
+        letztes = page.locator(f"#p-{reiter} .w").bounding_box()
+        assert letztes["y"] + letztes["height"] <= leiste["y"] + 1, f"{device}, {reiter}: Reiterleiste verdeckt Inhalt"
     # Eingabefeld groß genug, damit iOS beim Antippen nicht hineinzoomt
     assert float(page.evaluate("getComputedStyle(document.getElementById('c')).fontSize")[:-2]) >= 16
     assert errors == []

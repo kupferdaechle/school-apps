@@ -60,6 +60,7 @@ def test_code_oeffnet_richtige_rolle(page, server, code):
 
 def test_eingabefeld_verzeiht_gross_und_leerzeichen(page, server):
     page.goto(server)
+    page.click("#t-lage")
     page.fill("#c", "  Sturm Falke ")
     page.click("#f button")
     assert page.locator("#rolle h2").inner_text() == "Dr. Maren Okafor"
