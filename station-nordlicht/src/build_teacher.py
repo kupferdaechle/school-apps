@@ -208,7 +208,7 @@ def codes_table(base_url):
     return rows
 
 
-def build(base_url, loesung_md, pages_info, pdf_name, pdf_kb, plan_files):
+def build(base_url, loesung_md, pages_info, pdf_name, pdf_kb, plan_files, qr_zip, qr_csv):
     ablauf_rows = "".join(
         f"<tr><td class='nw'>{a}–{b}</td><td><b>{esc(t)}</b><br>{esc(d)}"
         + ("<ul class='imp'>" + "".join(f"<li>{esc(q)}</li>" for q in IMPULSE) + "</ul>" if t == "Freie Diskussion" else "")
@@ -226,6 +226,8 @@ def build(base_url, loesung_md, pages_info, pdf_name, pdf_kb, plan_files):
         "%%FAVICON%%": FAVICON,
         "%%QR%%": qr_svg(base_url),
         "%%PDF%%": esc(pdf_name),
+        "%%QR_ZIP%%": esc(qr_zip),
+        "%%QR_CSV%%": esc(qr_csv),
         "%%PDF_INFO%%": f"{len(pages_info)} Seiten A4, {pdf_kb} KB",
         "%%PLANS%%": plans_html,
         "%%ABLAUF%%": ablauf_rows,
@@ -318,6 +320,10 @@ small{color:var(--mute)}
 <p>Rollenkarten mit QR-Code, Server-Karten (aurora-… und argus-…), Namensschilder, Grundrisse und Ermittlungsbogen.<br><small>%%PDF_INFO%%</small></p>
 <p><a class="btn" href="%%PDF%%" download>Druck-PDF herunterladen</a></p>
 <p><small>Einseitig in Farbe drucken, Karten an den gestrichelten Linien schneiden.</small></p></div>
+<div><h3 style="margin-top:0">QR-Codes der Rollen</h3>
+<p>Die 17 festen QR-Codes einzeln als SVG-Dateien, dazu eine Liste mit Rolle, Code und Link (CSV für Excel).</p>
+<p><a class="btn" href="%%QR_ZIP%%" download>QR-Codes als ZIP</a></p>
+<p><small><a href="%%QR_CSV%%" download>Nur die Liste (CSV)</a></small></p></div>
 <div><h3 style="margin-top:0">Spielseite für alle</h3>
 <p><a href="%%BASE_URL%%" target="_blank" rel="noopener">%%BASE_URL%%</a></p>
 %%QR%%

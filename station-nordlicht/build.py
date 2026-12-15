@@ -25,6 +25,7 @@ import config  # noqa: E402
 import build_page  # noqa: E402
 import build_plans  # noqa: E402
 import build_print  # noqa: E402
+import build_qr  # noqa: E402
 import build_teacher  # noqa: E402
 
 DIST = ROOT / "dist"
@@ -120,12 +121,19 @@ def main() -> None:
     print_html, pages = build_print.build(base_url, plans, build_print.font_css(FONTS / "druck"))
     pdf = ensure_pdf(print_html, base_url, args.pdf_neu)
     shutil.copy2(pdf, DIST / TEACHER / PDF_NAME)
+    # Die 17 festen Rollen-QR-Codes einzeln (SVG), als Liste (CSV) und als ZIP
+    for name, data in build_qr.build(base_url).items():
+        ziel = DIST / TEACHER / (name if name == build_qr.ZIP_NAME else f"qr/{name}")
+        ziel.parent.mkdir(parents=True, exist_ok=True)
+        ziel.write_bytes(data)
     write(DIST / TEACHER / "index.html", build_teacher.build(
         base_url=base_url,
         loesung_md=(ROOT / "LOESUNG.md").read_text("utf-8"),
         pages_info=pages,
         pdf_name=PDF_NAME,
         pdf_kb=round(pdf.stat().st_size / 1024),
+        qr_zip=build_qr.ZIP_NAME,
+        qr_csv="qr/" + build_qr.CSV_NAME,
         plan_files=[(PLAN_FILES["nordlicht"], "Grundriss Station Nordlicht"),
                     (PLAN_FILES["kapfrost"], "Grundriss Außencamp Kap Frost")],
     ))
