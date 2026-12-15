@@ -23,7 +23,6 @@
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Spielstand"] }],
 	// Hauptadresse station-nordlicht.<konto>.workers.dev einschalten.
 	"workers_dev": true,
-	// Keine Vorschau-/Versions-Adressen: Dort läge sonst ein zweiter,
-	// ungeschützter Lehrkraft-Bereich.
+	// Keine Vorschau-/Versions-Adressen: nur eine Adresse und ein Spielstand.
 	"preview_urls": false
 }

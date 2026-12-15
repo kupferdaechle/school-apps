@@ -149,7 +149,7 @@ def test_zuruecksetzen(neu, server):
 
 
 def test_server_karte_bleibt_als_ersatz(neu, server):
-    """Wer seine Server-Karte eintippt, behält ARGUS, auch wenn live nichts frei ist."""
+    """Wer einen ARGUS-Einzelcode eintippt (alte Server-Karte), behält ARGUS, auch wenn live nichts frei ist."""
     handy = neu(server + "#aurora-wind-feder")
     jetzt_fragen(handy)
     handy.wait_for_timeout(300)
