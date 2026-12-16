@@ -1,4 +1,4 @@
-"""Druck-PDF ohne Server-Karten und Notfallmappe: vollständig, nichts abgeschnitten,
+"""Rollenkarten (beidseitig), Druck-PDF und Notfallmappe: vollständig, nichts abgeschnitten,
 Fingerabdruck passt (sonst bräuchte der Cloudflare-Build einen Browser)."""
 import hashlib
 import json
@@ -30,33 +30,85 @@ def notfall_text(dist):
 
 
 def test_fingerabdruck_passt():
-    """Beide PDFs in druck/ passen zu den aktuellen Druckvorlagen."""
+    """Alle PDFs in druck/ passen zu den aktuellen Druckvorlagen."""
     import build_plans
     import config
     fp = json.loads((DRUCK / "fingerabdruck.json").read_text("utf-8"))
     sha = lambda s: hashlib.sha256(s.encode("utf-8")).hexdigest()
-    druck, _ = build_print.build(config.base_url(), build_plans.build(), build_print.font_css(FONTS))
+    karten, _ = build_print.build_karten(config.base_url(), build_print.font_css(FONTS))
+    druck, _ = build_print.build(build_plans.build(), build_print.font_css(FONTS))
     notfall, _ = build_print.build_notfall(build_print.font_css(FONTS))
     assert fp["base_url"] == config.base_url()
+    assert fp["rollenkarten_sha256"] == sha(karten), "Rollenkarten veraltet: python build.py lokal laufen lassen"
     assert fp["druckvorlage_sha256"] == sha(druck), "Druck-PDF veraltet: python build.py lokal laufen lassen"
     assert fp["notfallmappe_sha256"] == sha(notfall), "Notfallmappe veraltet: python build.py lokal laufen lassen"
 
 
-def test_druck_pdf_ohne_server_karten(dist):
+ALLE_KARTEN = [build_print.num(r) for r in ROLES] + [besetzung.beob_kurz(b) for b in BEOBACHTER]
+
+
+def test_rollenkarten_seiten():
+    """Je Bogen erst die Vorderseite (QR), dann die Rückseite (Name), alle 25 Karten genau einmal."""
+    _, info = build_print.build_karten("x")
+    assert len(info) == 14
+    assert [a for a, _ in info] == ["Rollenkarten Vorderseite", "Rollenkarten Rückseite"] * 7
+    vorne = [k for art, ks in info if art.endswith("Vorderseite") for k in ks if k]
+    hinten = [k for art, ks in info if art.endswith("Rückseite") for k in ks if k]
+    assert vorne == ALLE_KARTEN and sorted(hinten) == sorted(ALLE_KARTEN)
+
+
+@pytest.fixture(scope="module")
+def karten_pdf(dist):
+    import pymupdf
+    return pymupdf.open(dist / "lehrkraft" / "Rollenkarten_QR_Station_Nordlicht.pdf")
+
+
+def feld(seite, wort):
+    """(Zeile, Spalte) des 2x2-Feldes, in dem das Wort auf der Seite steht."""
+    treffer = {(int((w[1] + w[3]) / 2 > seite.rect.height / 2), int((w[0] + w[2]) / 2 > seite.rect.width / 2))
+               for w in seite.get_text("words") if w[4] == wort}
+    assert len(treffer) == 1, (wort, treffer)  # B1 steht zweimal da (Nummer und Name), aber im selben Feld
+    return treffer.pop()
+
+
+@pytest.mark.parametrize("k", range(25), ids=lambda k: ALLE_KARTEN[k])
+def test_rueckseite_liegt_hinter_vorderseite(karten_pdf, k):
+    """Beim Wenden an der langen Kante landet die Rückseite genau hinter ihrer QR-Seite
+    (gleiche Zeile, Spalte gespiegelt), mit Name, Beruf und ab wie vielen Personen."""
+    r = (ROLES + BEOBACHTER)[k]
+    nr = ALLE_KARTEN[k]
+    vorne, hinten = karten_pdf[2 * (k // 4)], karten_pdf[2 * (k // 4) + 1]
+    z, s = feld(vorne, r["code"])
+    assert feld(hinten, nr) == (z, 1 - s)
+    text = norm(hinten.get_text())
+    name = r["name"] if r in ROLES else f"Beobachtung {nr}"
+    job = r["job"] if r in ROLES else r["thema"]
+    ab = max(r["n"], besetzung.MIN)
+    assert norm(name) in text and norm(job) in text and f"ab {ab} Personen" in text
+
+
+def test_qr_seiten_ohne_namen(karten_pdf):
+    """Auf der QR-Seite steht kein Name: Beim verdeckten Ziehen sieht niemand, wen er zieht."""
+    for i in range(0, karten_pdf.page_count, 2):
+        text = norm(karten_pdf[i].get_text())
+        assert not [r["name"] for r in ROLES if norm(r["name"]) in text], f"S. {i + 1}"
+    rueck = norm(" ".join(karten_pdf[i].get_text() for i in range(1, karten_pdf.page_count, 2)))
+    assert "Beim Ziehen liegt diese Seite unten." in rueck
+    alles = norm(" ".join(s.get_text() for s in karten_pdf))
+    assert ERSATZ_WORT not in alles and "aurora-" not in alles and "argus-" not in alles
+
+
+def test_druck_pdf(dist):
     import pymupdf
     pdf = pymupdf.open(dist / "lehrkraft" / "Druckmaterial_Station_Nordlicht.pdf")
-    _, info = build_print.build("x", {"nordlicht": "", "kapfrost": ""})
-    # 7 Seiten Karten (17 Rollen, 8 Beobachtungen), 3 Seiten Namensschilder, 2 Pläne, 2 Bögen
-    assert pdf.page_count == len(info) == 14
-    karten = [k for art, ks in info if art == "Rollenkarten" for k in ks]
-    assert karten == [build_print.num(r) for r in ROLES] + [besetzung.beob_kurz(b) for b in BEOBACHTER]
+    _, info = build_print.build({"nordlicht": "", "kapfrost": ""})
+    # 3 Seiten Namensschilder, 2 Pläne, Ermittlungsbogen, Beobachtungsbogen
+    assert pdf.page_count == len(info) == 7
     schilder = [k for art, ks in info if art == "Namensschilder" for k in ks]
-    assert schilder == karten
+    assert schilder == ALLE_KARTEN
     text = norm(" ".join(s.get_text() for s in pdf))
     assert "Server" not in text and "aurora-" not in text and "argus-" not in text
-    assert ERSATZ_WORT not in text, "Ersatzcode gehört nicht auf Karten für Schüler"
-    for r in ROLES:
-        assert f"{build_print.num(r)} · ab {max(r['n'], besetzung.MIN)} Personen" in text
+    assert ERSATZ_WORT not in text, "Ersatzcode gehört nicht auf Material für Schüler"
     for b in BEOBACHTER:
         assert norm(b["thema"]) in text
 
@@ -158,9 +210,11 @@ def test_nichts_abgeschnitten(browser):
     assert ueber == []
 
 
-def test_lehrkraft_verlinkt_beide_pdfs(dist):
+def test_lehrkraft_verlinkt_alle_pdfs(dist):
     lk = (dist / "lehrkraft" / "index.html").read_text("utf-8")
+    assert 'href="Rollenkarten_QR_Station_Nordlicht.pdf"' in lk
     assert 'href="Notfallmappe_Station_Nordlicht.pdf"' in lk
     assert 'href="Druckmaterial_Station_Nordlicht.pdf"' in lk
     assert "Server-Karten" not in lk
     assert "Notfallmappe" not in (dist / "index.html").read_text("utf-8")
+    assert "Rollenkarten_QR" not in (dist / "index.html").read_text("utf-8")

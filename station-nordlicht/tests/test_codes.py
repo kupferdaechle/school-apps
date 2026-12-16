@@ -120,7 +120,7 @@ def qr_codes_im_pdf(pdf_path):
 
 def test_qr_codes_im_druck_pdf(dist, page, server):
     base = config.base_url()
-    funde = qr_codes_im_pdf(dist / "lehrkraft" / "Druckmaterial_Station_Nordlicht.pdf")
+    funde = qr_codes_im_pdf(dist / "lehrkraft" / "Rollenkarten_QR_Station_Nordlicht.pdf")
     karten = {c for c, (_n, art, _a) in CODES.items() if art in "rb"}
     assert len(funde) == 25, f"{len(funde)} statt 25 QR-Codes gefunden (Rollen- und Beobachtungskarten)"
 

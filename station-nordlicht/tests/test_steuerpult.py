@@ -214,6 +214,9 @@ def test_kartenverteilung_zum_durchspielen(neu, server):
     lk.fill("#vt-n", "12")
     lk.dispatch_event("#vt-n", "change")
     expect(lk.locator("#vt-mat")).to_contain_text("Rollenkarten N01–N10, K11–K12")
+    # 12 Karten = drei Bögen, je Vorder- und Rückseite
+    expect(lk.locator("#vt-mat tr").first).to_contain_text("S. 1–6")
+    expect(lk.locator("#vt-mat tr").first).to_contain_text("Rollenkarten-PDF, beidseitig")
     expect(lk.locator("#vt-hin")).to_contain_text("Kap Frost hat nur 2 Rollen")
     assert Handler.stand["anzahl"] is None, "Durchspielen ändert nichts auf dem Server"
 

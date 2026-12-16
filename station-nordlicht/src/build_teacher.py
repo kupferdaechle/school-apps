@@ -32,7 +32,7 @@ ABLAUF = [
      "(bis 10 Personen entfällt Kap Frost; die Ethik-Beobachtung ab 18 setzt sich zu ihrer Gruppe). "
      "Lagebericht der Leitstelle vorlesen (steht auch oben auf der Spielseite) und die Spielregeln kurz erklären."),
     (5, 15, "Rollen ziehen und lesen",
-     "Rollenkarten für die eingestellte Anzahl verdeckt ziehen (Liste unter Kartenverteilung), "
+     "Rollenkarten für die eingestellte Anzahl verdeckt ziehen, QR-Seite nach oben (Liste unter Kartenverteilung), "
      "QR-Code scannen oder Code eintippen, Namensschild nehmen. "
      "Danach die Rollenkarten wieder einsammeln, damit niemand fremde Codes scannt. "
      "Rolle still lesen (ca. 7 Min.), Grundriss und Ermittlungsbogen austeilen."),
@@ -161,7 +161,7 @@ def seiten(pages_info, art_prefix, nummern):
     for i, (art, nums) in enumerate(pages_info, 1):
         if art.startswith(art_prefix) and set(nums) & set(nummern):
             treffer.append(i)
-            uebrig += [n for n in nums if n not in nummern]
+            uebrig += [n for n in nums if n and n not in nummern and n not in uebrig]
     return treffer, uebrig
 
 
@@ -233,18 +233,19 @@ def hinweise(n):
     return out
 
 
-def material(n, pages_info):
-    """Tabellenzeilen: welche Druckseiten bei n Mitspielenden gebraucht werden."""
+def material(n, pages_info, karten_info):
+    """Tabellenzeilen: welche Druckseiten bei n Mitspielenden gebraucht werden
+    (Rollenkarten aus ihrem eigenen PDF, alles andere aus dem Druck-PDF)."""
     def zeile(was, s, extra=""):
         return f"<tr><td>{was}</td><td class='nw'>{s}</td><td>{extra}</td></tr>"
 
     kf, bb = besetzung.mit_kapfrost(n), besetzung.beobachter(n)
     nummern = [kurz(r["n"]) for r in besetzung.rollen(n)] + [besetzung.beob_kurz(b) for b in bb]
-    rk, rk_rest = seiten(pages_info, "Rollenkarten", nummern)
+    rk, rk_rest = seiten(karten_info, "Rollenkarten", nummern)
     ns, ns_rest = seiten(pages_info, "Namensschilder", nummern)
     rows = [
         zeile(f"Rollenkarten {besetzung.ueberblick(n)}", seitentext(rk),
-              f"{', '.join(rk_rest)} beiseitelegen" if rk_rest else ""),
+              "Rollenkarten-PDF, beidseitig" + (f"; {', '.join(rk_rest)} beiseitelegen" if rk_rest else "")),
         zeile("Namensschilder", seitentext(ns), f"{', '.join(ns_rest)} nicht ausschneiden" if ns_rest else ""),
         zeile("Grundriss Station Nordlicht", seitentext(seite_von(pages_info, "Grundriss Station")),
               "für jede Nordlicht-Kleingruppe" + (" + 1× Kap Frost" if kf else "")),
@@ -260,7 +261,7 @@ def material(n, pages_info):
     return "".join(rows)
 
 
-def verteilung(pages_info):
+def verteilung(pages_info, karten_info):
     """Je Anzahl 8–25: Materialzeilen, Hinweise und Kurzinfo für Steuerpult und Kartenverteilung."""
     out = {}
     for n in range(besetzung.MIN, besetzung.MAX + 1):
@@ -270,7 +271,7 @@ def verteilung(pages_info):
         # Ganz Kap Frost fehlt: steht schon als „ohne Kap Frost“ da. Sonst die fehlenden Kap-Frost-Karten nennen.
         if kap and besetzung.mit_kapfrost(n):
             nord.append(kap[0]["name"].split()[-1] if len(kap) == 1 else f"{num(kap[0])}–{num(kap[-1])}")
-        out[n] = dict(mat=material(n, pages_info), hin=hinweise(n), kurz=besetzung.ueberblick(n),
+        out[n] = dict(mat=material(n, pages_info, karten_info), hin=hinweise(n), kurz=besetzung.ueberblick(n),
                       kf=besetzung.mit_kapfrost(n), ersatz=ersatzcode(n), fehlen=", ".join(nord))
     return out
 
@@ -337,14 +338,14 @@ def zeitschieber(loesung_md):
     return daten, svg
 
 
-def build(base_url, loesung_md, pages_info, pdf_name, pdf_kb, plan_files, qr_zip, qr_csv, notfall):
-    """notfall: (Dateiname, Seitenzahl, KB) der Notfallmappe."""
+def build(base_url, loesung_md, pages_info, pdf_name, pdf_kb, plan_files, qr_zip, qr_csv, notfall, karten):
+    """notfall: (Dateiname, Seitenzahl, KB) der Notfallmappe; karten: (Dateiname, Seiteninfo, KB) der Rollenkarten."""
     ablauf_rows = "".join(
         f"<tr><td class='nw'>{a}–{b}</td><td><b>{esc(t)}</b><br>{esc(d)}"
         + ("<ul class='imp'>" + "".join(f"<li>{esc(q)}</li>" for q in IMPULSE) + "</ul>" if t == "Freie Diskussion" else "")
         + "</td></tr>"
         for a, b, t, d in ABLAUF)
-    vt = verteilung(pages_info)
+    vt = verteilung(pages_info, karten[1])
     zs_daten, zs_svg = zeitschieber(loesung_md)
     plan = dict(dauer=DAUER, server=SERVER_MIN, funk=FUNK,
                 phasen=[dict(von=a, bis=b, titel=t) for a, b, t, _ in ABLAUF])
@@ -361,6 +362,8 @@ def build(base_url, loesung_md, pages_info, pdf_name, pdf_kb, plan_files, qr_zip
         "%%QR_CSV%%": esc(qr_csv),
         "%%PDF_INFO%%": f"{len(pages_info)} Seiten A4, {pdf_kb} KB",
         "%%NOTFALL%%": esc(notfall[0]),
+        "%%KARTEN%%": esc(karten[0]),
+        "%%KARTEN_INFO%%": f"{len(karten[1])} Seiten A4, {karten[2]} KB",
         "%%NOTFALL_INFO%%": f"{notfall[1]} Seiten A4, {notfall[2]} KB",
         "%%PLANS%%": plans_html,
         "%%ABLAUF%%": ablauf_rows,
@@ -590,10 +593,14 @@ table.bes .fehlt{color:var(--mute)}
 
 <section id="material"><h2>Material</h2>
 <div class="grid">
+<div><h3 style="margin-top:0">Rollenkarten mit QR-Code</h3>
+<p>25 Karten (17 Rollen, 8 Ethik-Beobachtungen). Vorne QR-Code und Code, hinten Name, Beruf und ab wie vielen Personen die Karte mitspielt.<br><small>%%KARTEN_INFO%%</small></p>
+<p><a class="btn" href="%%KARTEN%%" download>Rollenkarten herunterladen</a></p>
+<p><small>Beidseitig in Farbe drucken, an der langen Kante wenden (die übliche Einstellung), tatsächliche Größe. An den gestrichelten Linien der QR-Seite schneiden. Beim Ziehen liegt die Namensseite unten.</small></p></div>
 <div><h3 style="margin-top:0">Druck-PDF</h3>
-<p>Rollenkarten mit QR-Code (17 Rollen, 8 Ethik-Beobachtungen), Namensschilder, Grundrisse, Ermittlungsbogen und Beobachtungsbogen.<br><small>%%PDF_INFO%%</small></p>
+<p>Namensschilder, Grundrisse, Ermittlungsbogen und Beobachtungsbogen.<br><small>%%PDF_INFO%%</small></p>
 <p><a class="btn" href="%%PDF%%" download>Druck-PDF herunterladen</a></p>
-<p><small>Einseitig in Farbe drucken, Karten an den gestrichelten Linien schneiden.</small></p></div>
+<p><small>Einseitig in Farbe drucken, Namensschilder an den gestrichelten Linien schneiden.</small></p></div>
 <div><h3 style="margin-top:0">Notfallmappe</h3>
 <p>Falls Handys oder Netz ausfallen: alle Rollenblätter im Volltext, Aussagen, Beobachtungsaufträge, Lagebericht, ARGUS-Protokoll und die Update-Zettel für jede Gruppengröße.<br><small>%%NOTFALL_INFO%%</small></p>
 <p><a class="btn alt" href="%%NOTFALL%%" download>Notfallmappe herunterladen</a></p>

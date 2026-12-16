@@ -1,5 +1,6 @@
 {
   "base_url": "https://station-nordlicht.neilrichter.workers.dev/",
-  "druckvorlage_sha256": "2e713dc9aea834d2448f9f0e6d0a2079ca2df413e2eec521c6a98952eb582e0c",
-  "notfallmappe_sha256": "1c637dc8d53234205c416cdfd8b7b3a830045c914bdb8f1e71064ce40e1f4196"
+  "druckvorlage_sha256": "991491f7c8fc7ceb6b58e5d1b3209dffea28ebc8b2ab4dfd92ed53daece547bb",
+  "notfallmappe_sha256": "1c637dc8d53234205c416cdfd8b7b3a830045c914bdb8f1e71064ce40e1f4196",
+  "rollenkarten_sha256": "7f4e5d12c0a9b0e9c9943767b94aac6dc4cd579639f2be952fdf5ff1cb63e4a1"
 }

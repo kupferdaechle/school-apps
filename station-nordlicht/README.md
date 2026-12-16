@@ -20,9 +20,9 @@ Krimi-Rollenspiel für den Ethikunterricht (Oberstufe, Doppelstunde, 8 bis 25 Pe
 | `src/worker.js` | Cloudflare Worker: Schnittstelle `/api/stand` für den Spielstand der laufenden Runde (Anzahl, ARGUS, Funk, Nachrichten, Spielende) |
 | `src/sw.js`, `src/_headers` | Offline-Betrieb, Sicherheits-Header |
 | `wrangler.jsonc` | Cloudflare-Einstellungen: Worker, statische Dateien aus `dist/`, Spielstand-Speicher |
-| `druck/` | fertiges Druck-PDF und Notfallmappe + Fingerabdruck (werden eingecheckt) |
+| `druck/` | fertige PDFs (Rollenkarten, Druck-PDF, Notfallmappe) + Fingerabdruck (werden eingecheckt) |
 | `assets/fonts/` | Schriften (selbst gehostet, Lizenzen liegen bei) |
-| `tests/` | Lösbarkeit für jede Anzahl 8–25, alle Codes, QR-Codes, Spielseite auf Handy-Größen, Steuerpult, Zeitschieber, Laufwege gegen die Rollentexte, beide PDFs, keine Lösung im öffentlichen Teil |
+| `tests/` | Lösbarkeit für jede Anzahl 8–25, alle Codes, QR-Codes, Spielseite auf Handy-Größen, Steuerpult, Zeitschieber, Laufwege gegen die Rollentexte, alle PDFs (auch Vorder- und Rückseite der Rollenkarten), keine Lösung im öffentlichen Teil |
 | `dist/` | Ergebnis (nicht eingecheckt) |
 
 ## Lokal bauen und testen
@@ -48,7 +48,7 @@ Dann <http://localhost:8787/> (Spielseite) bzw. <http://localhost:8787/lehrkraft
 ### Basis-URL ändern (z. B. eigene Domain)
 
 1. In `config.py` `DEFAULT_BASE_URL` ändern.
-2. `python build.py` ausführen: Das Druck-PDF wird mit den neuen QR-Codes neu erzeugt.
+2. `python build.py` ausführen: Die Rollenkarten werden mit den neuen QR-Codes neu erzeugt.
 3. `python -m pytest`, dann `config.py` **und** `druck/` committen und pushen.
 
 Cloudflare selbst hat keinen Browser für die PDF-Erzeugung. Passt ein eingechecktes PDF nicht zur Basis-URL oder zu den Inhalten, bricht der Build dort absichtlich ab. So geht nie ein PDF mit falschen QR-Codes oder alten Texten online.
@@ -75,7 +75,7 @@ Einrichtung (einmalig, ist bereits erledigt):
    - **Builds for non-production branches:** aus (siehe unten).
    - **Build watch paths:** Include `station-nordlicht/*`. Dann baut Cloudflare nur, wenn sich dieses Spiel ändert.
    - Variablen: keine nötig.
-4. Nach `main` pushen bzw. unter **Deployments** den Build neu starten. Im Build-Log steht dann `Druckmaterial_Station_Nordlicht.pdf ist aktuell (QR-Codes → https://station-nordlicht.neilrichter.workers.dev/)`, dasselbe für die Notfallmappe, und am Ende von Wrangler `Deployed station-nordlicht`.
+4. Nach `main` pushen bzw. unter **Deployments** den Build neu starten. Im Build-Log steht dann `Rollenkarten_QR_Station_Nordlicht.pdf ist aktuell (QR-Codes → https://station-nordlicht.neilrichter.workers.dev/)`, dasselbe für Druckmaterial und Notfallmappe, und am Ende von Wrangler `Deployed station-nordlicht`.
 
 **Arbeitsbranches:** Ist „Builds for non-production branches“ an, versucht Cloudflare auch jeden anderen Branch hochzuladen (`wrangler versions upload`). Das scheitert, weil ein solcher Upload den Spielstand-Speicher nicht einrichten darf. Es ist harmlos (die Live-Seite bleibt unverändert), zeigt bei GitHub aber ein rotes Kreuz am Commit. Abschalten unter Worker → **Settings** → **Build**.
 
@@ -109,13 +109,14 @@ Rollen kommen in fester Reihenfolge dazu: bei 8 Personen N01–N08, dann N09 (Da
 - Die ARGUS-Updates sind aus **Bausteinen** gebaut (`UPD[nr]["teile"]` in `src/data.py`, je Baustein „ab“ und „bis“ Anzahl). Hinweise fehlender Rollen wandern so zu anderen Rollen, z. B. bekommt Haller ohne Demir Anas Nachrichten im Klartext. `tests/test_besetzung.py` prüft für jede Anzahl, dass alle Hinweise auf die Täterin im Spiel sind.
 - Das Steuerpult speichert die Anzahl im Spielstand (`{"anzahl": 8–25}`). Die Handys zeigen damit die passenden Texte und warnen, wenn jemand eine Karte gezogen hat, die heute nicht gebraucht wird. ARGUS lässt sich erst freischalten, wenn die Anzahl eingestellt ist.
 - Ersatzcode ohne Netz: `eisbrecher-` und die Anzahl, z. B. `eisbrecher-14` (`eisbrecher` allein = 17).
-- Druckmaterial (14 Seiten): 25 Rollenkarten, Namensschilder, beide Pläne, Ermittlungsbogen, Beobachtungsbogen. Notfallmappe (35 Seiten): Rollenblätter, Aussagen, Beobachtungsaufträge, ARGUS-Protokoll, Update-Zettel; oben rechts auf jedem Zettel steht, für welche Anzahl er gilt.
+- Rollenkarten (14 Seiten, beidseitig drucken, an der langen Kante wenden): vorne QR-Code und Code, hinten Name, Beruf und „ab X Personen“. Die Rückseiten stehen spiegelverkehrt, damit sie beim Wenden hinter ihrer QR-Seite landen.
+- Druckmaterial (7 Seiten, einseitig): Namensschilder, beide Pläne, Ermittlungsbogen, Beobachtungsbogen. Notfallmappe (35 Seiten): Rollenblätter, Aussagen, Beobachtungsaufträge, ARGUS-Protokoll, Update-Zettel; oben rechts auf jedem Zettel steht, für welche Anzahl er gilt.
 - Die Kartenverteilung im Lehrkraft-Bereich zeigt für jede Anzahl, welche Karten und Seiten gebraucht werden.
 
 ## Im Unterricht
 
 - **Vor der Stunde:** Lehrkraft-Bereich öffnen, im Steuerpult „Alles zurücksetzen“, dann die **Anzahl** einstellen und „Übernehmen“. Alle öffnen die Spielseite einmal im WLAN (QR-Code unter „Material“).
-- **Rollen:** die Rollenkarten für die Anzahl (siehe „Kartenverteilung“) verdeckt ziehen, QR-Code scannen, Karten wieder einsammeln.
+- **Rollen:** die Rollenkarten für die Anzahl (siehe „Kartenverteilung“) verdeckt ziehen (QR-Seite oben, Namensseite unten), QR-Code scannen, Karten wieder einsammeln.
 - **ARGUS** (Minute 35): „Neue Infos freischalten“ drücken. Die Handys zeigen das Update zur eingestellten Anzahl innerhalb von etwa 5 Sekunden.
 - **Funkfenster, Nachrichten, Spielende:** ebenfalls im Steuerpult. Die Spieluhr erinnert nur, geschaltet wird immer per Knopf. Ohne Kap Frost (bis 10 Personen) gibt es keine Funkfenster.
 - **Kein Netz:** gemeinsamer Ersatzcode für alle (`eisbrecher-` und die Anzahl, das Steuerpult zeigt ihn an). Fällt ein Handy ganz aus: Notfallmappe (Rollenblätter, ARGUS-Protokoll, Update-Zettel).

@@ -2,9 +2,9 @@
 """Baut die komplette Website nach dist/.
 
     python build.py            normaler Build (auch auf Cloudflare)
-    python build.py --pdf-neu  beide PDFs auf jeden Fall neu erzeugen
+    python build.py --pdf-neu  alle PDFs auf jeden Fall neu erzeugen
 
-Druck-PDF und Notfallmappe brauchen einen Browser (Playwright/Chromium).
+Rollenkarten, Druck-PDF und Notfallmappe brauchen einen Browser (Playwright/Chromium).
 Deshalb liegen die fertigen PDFs im Repository unter druck/, zusammen mit einem
 Fingerabdruck ihrer Druckvorlagen (Basis-URL + alle Inhalte). Passt der
 Fingerabdruck, wird das PDF nur kopiert. Passt er nicht (z. B. neue Basis-URL), wird es neu
@@ -32,6 +32,7 @@ DIST = ROOT / "dist"
 TMP = ROOT / "build"  # Zwischendateien, nicht im Repository
 DRUCK = ROOT / "druck"
 PDF_NAME = "Druckmaterial_Station_Nordlicht.pdf"
+KARTEN_NAME = "Rollenkarten_QR_Station_Nordlicht.pdf"
 NOTFALL_NAME = "Notfallmappe_Station_Nordlicht.pdf"
 FINGERPRINT = DRUCK / "fingerabdruck.json"
 TEACHER = "lehrkraft"
@@ -92,7 +93,7 @@ def ensure_pdf(print_html: str, base_url: str, force: bool, name: str = PDF_NAME
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--pdf-neu", action="store_true", help="Druck-PDF auf jeden Fall neu erzeugen")
+    ap.add_argument("--pdf-neu", action="store_true", help="alle PDFs auf jeden Fall neu erzeugen")
     args = ap.parse_args()
 
     base_url = config.base_url()
@@ -122,7 +123,10 @@ def main() -> None:
     plans = build_plans.build()
     for key, name in PLAN_FILES.items():
         write(DIST / TEACHER / name, plans[key])
-    print_html, pages = build_print.build(base_url, plans, build_print.font_css(FONTS / "druck"))
+    karten_html, karten_pages = build_print.build_karten(base_url, build_print.font_css(FONTS / "druck"))
+    karten = ensure_pdf(karten_html, base_url, args.pdf_neu, KARTEN_NAME, "rollenkarten_sha256")
+    shutil.copy2(karten, DIST / TEACHER / KARTEN_NAME)
+    print_html, pages = build_print.build(plans, build_print.font_css(FONTS / "druck"))
     pdf = ensure_pdf(print_html, base_url, args.pdf_neu)
     shutil.copy2(pdf, DIST / TEACHER / PDF_NAME)
     notfall_html, notfall_pages = build_print.build_notfall(build_print.font_css(FONTS / "druck"))
@@ -140,6 +144,7 @@ def main() -> None:
         pdf_name=PDF_NAME,
         pdf_kb=round(pdf.stat().st_size / 1024),
         notfall=(NOTFALL_NAME, len(notfall_pages), round(notfall.stat().st_size / 1024)),
+        karten=(KARTEN_NAME, karten_pages, round(karten.stat().st_size / 1024)),
         qr_zip=build_qr.ZIP_NAME,
         qr_csv="qr/" + build_qr.CSV_NAME,
         plan_files=[(PLAN_FILES["nordlicht"], "Grundriss Station Nordlicht"),

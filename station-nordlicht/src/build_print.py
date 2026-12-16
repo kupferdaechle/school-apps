@@ -1,7 +1,9 @@
-"""Druck-HTML für zwei PDFs (pdf.py macht daraus die PDFs):
+"""Druck-HTML für drei PDFs (pdf.py macht daraus die PDFs):
 
-  build()          Druck-PDF: Rollen- und Beobachtungskarten mit QR, Namensschilder,
-                   Grundrisse, Ermittlungsbogen, Beobachtungsbogen
+  build_karten()   Rollenkarten zum beidseitigen Druck: vorne QR-Code und Code,
+                   hinten Name, Beruf und ab wie vielen Personen die Karte mitspielt
+                   (Rückseiten gespiegelt, passend zum Wenden an der langen Kante)
+  build()          Druck-PDF: Namensschilder, Grundrisse, Ermittlungsbogen, Beobachtungsbogen
   build_notfall()  Notfallmappe für Ausfälle von Handy oder Netz: Lagebericht,
                    alle Rollenblätter im Volltext, Aussagen fehlender Personen,
                    Beobachtungsaufträge, ARGUS-Protokoll und die ARGUS-Update-Zettel
@@ -66,6 +68,18 @@ body{margin:0;font-family:Inter,'DejaVu Sans',sans-serif;color:#0b1d2e}
 .badge.kf .bar{background:#3aa6c9}
 .badge.beob .bar{background:#e0a93a}
 .card.beob{background:#2b2210}
+.card.leer{border:0}
+.card.back{border:0;padding:0;background:#fff;color:#0b1d2e;justify-content:flex-start}
+.back .band{align-self:stretch;background:#07131f;color:#e8f1f7;font-weight:700;font-size:4.6mm;padding:7mm 8mm 5mm;margin-bottom:9mm}
+.back.kf .band{background:#3aa6c9;color:#07131f}
+.back.beob .band{background:#e0a93a;color:#2b2210}
+.back .bnr{font-family:'DejaVu Sans Mono',monospace;font-weight:700;font-size:6mm;color:#3a5a72}
+.back .bname{font-size:8.4mm;font-weight:800;line-height:1.1;margin:3mm 9mm 0}
+.back .bjob{font-size:4.4mm;color:#24506f;margin:2mm 9mm 0}
+.back .ab{margin-top:auto;margin-bottom:9mm;border:.6mm solid #0b1d2e;border-radius:3mm;padding:3.5mm 9mm 4mm;display:flex;flex-direction:column}
+.back .abk{font-size:3.6mm;font-weight:600;color:#3a5a72}
+.back .abn{font-size:9mm;font-weight:800;line-height:1.1}
+.back .hint{font-size:3mm;color:#3a5a72;margin-bottom:7mm}
 .bb{margin:5mm 12mm 0;width:273mm;border-collapse:collapse;font-size:3.4mm}
 .bb th,.bb td{border:0.3mm solid #9fb6c8;height:15mm;vertical-align:top;padding:1.5mm 2mm;text-align:left}
 .bb th{background:#07131f;color:#e8f1f7;height:8mm;font-weight:600}
@@ -102,22 +116,53 @@ def font_css(font_dir):
             f"src:url(data:font/ttf;base64,{b64('DejaVuSansMono-Bold.ttf')}) format('truetype')}}")
 
 
-def build(base_url, plans, fonts=""):
+def _vorderseite(k, base_url):
+    nr, code, kopf, unter, _nm, _jb, art, ab_n, _st = k
+    return (f'<div class="card dark {art if art == "beob" else ""}"><p class="k">{kopf}</p><p class="s">{unter}</p>'
+            f'<div class="qrw">{qr(base_url + "#" + code)}</div>'
+            f'<div class="code">{code}</div><div class="small">Scannen oder Code auf der Spielseite eintippen</div>'
+            f'<div class="nr">{nr} · ab {ab_n} Personen</div></div>')
+
+
+def _rueckseite(k):
+    nr, _code, _kopf, _unter, nm, jb, art, ab_n, st = k
+    immer = ab_n == besetzung.MIN
+    return (f'<div class="card back {art}"><div class="band">{st}</div><div class="bnr">{nr}</div>'
+            f'<div class="bname">{escape(nm)}</div><div class="bjob">{escape(jb)}</div>'
+            f'<div class="ab"><span class="abk">{"Spielt immer mit" if immer else "Spielt mit"}</span>'
+            f'<span class="abn">ab {ab_n} Personen</span></div>'
+            f'<div class="hint">Beim Ziehen liegt diese Seite unten.</div></div>')
+
+
+def build_karten(base_url, fonts=""):
+    """Rollen- und Beobachtungskarten zum beidseitigen Druck. Liefert (html, seiten_info).
+
+    Je vier Karten eine Vorderseite (QR-Code) und gleich danach ihre Rückseite (Name).
+    Beim Wenden an der langen Kante tauschen links und rechts: Die Rückseite stellt
+    deshalb jede Zeile spiegelverkehrt. seiten_info: (Art, [Kartennummer je Feld, None = leer])."""
+    pages, info = [], []
+    alle = karten()
+    for i in range(0, len(alle), 4):
+        bogen = alle[i:i+4] + [None] * (4 - len(alle[i:i+4]))
+        vorne = bogen
+        hinten = [bogen[1], bogen[0], bogen[3], bogen[2]]
+        leer = '<div class="card leer"></div>'
+        pages.append('<section class="sheet grid4">'
+                     + "".join(_vorderseite(k, base_url) if k else leer for k in vorne) + '</section>')
+        info.append(('Rollenkarten Vorderseite', [k[0] if k else None for k in vorne]))
+        pages.append('<section class="sheet grid4">'
+                     + "".join(_rueckseite(k) if k else leer for k in hinten) + '</section>')
+        info.append(('Rollenkarten Rückseite', [k[0] if k else None for k in hinten]))
+    html = f'<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>{fonts}{CSS}</style></head><body>{"".join(pages)}</body></html>'
+    return html, info
+
+
+def build(plans, fonts=""):
     """Liefert (print_html, seiten_info). fonts: Ergebnis von font_css() oder leer."""
     pages = []
     info = []  # (Art, [Kartennummern]) je Druckseite
 
     alle = karten()
-
-    # Rollen- und Beobachtungskarten (ab = ab wie vielen Mitspielenden)
-    for i in range(0, len(alle), 4):
-        cells = ''
-        for nr, code, kopf, unter, _nm, _jb, art, ab_n, _st in alle[i:i+4]:
-            cells += f'''<div class="card dark {art if art == 'beob' else ''}"><p class="k">{kopf}</p><p class="s">{unter}</p>
-        <div class="qrw">{qr(base_url + '#' + code)}</div>
-        <div class="code">{code}</div><div class="small">Scannen oder Code auf der Spielseite eintippen</div><div class="nr">{nr} · ab {ab_n} Personen</div></div>'''
-        pages.append(f'<section class="sheet grid4">{cells}</section>')
-        info.append(('Rollenkarten', [k[0] for k in alle[i:i+4]]))
 
     # Namensschilder
     for i in range(0, len(alle), 10):
